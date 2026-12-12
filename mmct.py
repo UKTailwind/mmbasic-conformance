@@ -204,14 +204,20 @@ class Board:
             if not b:
                 continue
             seen += b
-            if b[0] == ord("C"):
-                crc = True
+            if b[0] in (ord("C"), NAK):
+                # the receiver's request, unless it is the first letter of a message ("Cannot ..."): a receiver
+                # sends nothing more for a second or so after it
+                more = self._read_exact(1, time.time() + 0.15)
+                if more and more[0] not in (ord("C"), NAK) and (chr(more[0]).isalpha() or more in (b" ", b":")):
+                    seen += more
+                    continue
+                crc = b[0] == ord("C")
                 break
-            if b[0] == NAK:
-                crc = False
-                break
-            if b"rror" in seen:
-                raise IOError("XMODEM R refused: " + seen.decode("latin-1").strip()[:120])
+            if b"rror" in seen or re.search(rb"(^|\n)> ?$", seen):
+                # an error, or the prompt back with no request: XMODEM R refused (a CMM2 with no SD card says
+                # "SD card not present", with no "Error" in it)
+                said = (seen.decode("latin-1") + self.drain(0.3)).strip().rstrip(">").strip()
+                raise IOError("XMODEM R \"%s\" refused: %s" % (devpath, " ".join(said.split())[:120]))
         if crc is None:
             raise TimeoutError("the station never asked for %s" % devpath)
         blk, pos = 1, 0
@@ -740,7 +746,15 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
 
         # the test folder, and the program in memory kept
         top = st["dir"]
-        log.write(b.cmd('MKDIR "%s"' % top) + "\n")      # an error here is "it is already there"
+        if st["family"] == "cmm2" and top.upper().startswith("A:"):
+            # A: is the SD card on a CMM2. "Unused" is a card not yet read (MKDIR reads it); "Not present" stops here
+            sd = b.cmd("PRINT MM.INFO(SDCARD)").strip()
+            if sd.lower().startswith("not present"):
+                raise IOError("%s: no SD card (MM.INFO(SDCARD) says %r): A:, the test folder's drive, is the card" % (station, sd))
+        mk = b.cmd('MKDIR "%s"' % top)
+        log.write(mk + "\n")                           # an error here is "it is already there", if it is there
+        if b.cmd('PRINT MM.INFO(EXISTS DIR "%s")' % top).strip() in ("", "0"):
+            raise IOError("%s: the test folder %s cannot be made: %s" % (station, top, mk.strip()[:120] or "(no message)"))
         # RUN "file" replaces the program in memory. Keep what is there, unless it is one of ours (a module left by
         # an earlier run, or the copy this runner put back): saving that would overwrite the copy worth having.
         current = b.cmd("PRINT MM.INFO(CURRENT)").strip()

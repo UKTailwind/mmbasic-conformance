@@ -1,11 +1,11 @@
 # Coverage ledger: CMM2 (8.00.00RC3)
 
-314 keywords: 219 covered by a module, 21 classed as not machine-testable, **74 with nothing**.
-1281 sub-keywords known from the source (a superset: no build has them all); 148 named by a module.
+314 keywords: 220 covered by a module, 21 classed as not machine-testable, **73 with nothing**.
+1281 sub-keywords known from the source (a superset: no build has them all); 164 named by a module.
 
 ## With nothing
 
-`ADC`  `Arc`  `Astro`  `AutoSave`  `Bezier`  `Bitbang`  `Bitstream`  `CAN`  `CC`  `Clear`  `Controller`  `CtrlVal(`  `DAC`  `DefineFont`  `Device`  `DHT22`  `Draw3D`  `Drive`  `End DefineFont`  `Files`  `Fill`  `Flag(`  `Flags`  `GUI`  `I2C`  `I2C3`  `Image`  `Interrupt`  `IReturn`  `Keyboard`  `LMid(`  `Location`  `Map`  `Memory`  `MMDebug`  `New`  `Page`  `Ram`  `Randomize`  `Ray`  `Resolution`  `SPI2`  `Sprite`  `Star`  `SYNC`  `Tile`  `Tilemap`  `Trace`  `Turtle`  `WatchDog`  `WEB`  `ZModem`  `>>>`  `@(`  `Baudrate(`  `Classic(`  `Click(`  `Getscanline`  `LInput(`  `MM.ADDRESS$`  `MM.CODE`  `MM.DISPLAY`  `MM.FLAGS`  `MM.HEIGHT`  `MM.HPOS`  `MM.MESSAGE$`  `MM.MOUSE`  `MM.ONEWIRE`  `MM.TOPIC$`  `MM.USB`  `MM.VPOS`  `MM.WIDTH`  `MsgBox(`  `Nunchuk(`
+`ADC`  `Arc`  `Astro`  `AutoSave`  `Bezier`  `Bitbang`  `Bitstream`  `CAN`  `CC`  `Clear`  `Controller`  `CtrlVal(`  `DAC`  `DefineFont`  `Device`  `DHT22`  `Draw3D`  `Drive`  `End DefineFont`  `Files`  `Fill`  `Flag(`  `Flags`  `GUI`  `I2C`  `I2C3`  `Image`  `Interrupt`  `IReturn`  `Keyboard`  `LMid(`  `Location`  `Map`  `Memory`  `MMDebug`  `New`  `Page`  `Ram`  `Randomize`  `Ray`  `Resolution`  `SPI2`  `Star`  `SYNC`  `Tile`  `Tilemap`  `Trace`  `Turtle`  `WatchDog`  `WEB`  `ZModem`  `>>>`  `@(`  `Baudrate(`  `Classic(`  `Click(`  `Getscanline`  `LInput(`  `MM.ADDRESS$`  `MM.CODE`  `MM.DISPLAY`  `MM.FLAGS`  `MM.HEIGHT`  `MM.HPOS`  `MM.MESSAGE$`  `MM.MOUSE`  `MM.ONEWIRE`  `MM.TOPIC$`  `MM.USB`  `MM.VPOS`  `MM.WIDTH`  `MsgBox(`  `Nunchuk(`
 
 ## Not machine-testable
 
@@ -139,6 +139,7 @@
 | `SetTick` | timing | 1 / 3 |
 | `Sort` | vars |  |
 | `SPI` | comms, spi_after_sd | 2 / 4 |
+| `Sprite` | sprites | 16 / 71 |
 | `SQL` | sql | 15 / 16 |
 | `Static` | vars | 0 / 3 |
 | `Struct` | b_arraycopystruct, b_mathstruct, b_nestedstruct, b_struct, b_structparam | 0 / 13 |
@@ -293,6 +294,7 @@
 - `SetPin`: 0, CIN, FFIN, FIN, INTB, INTL, IR, OC, OOUT, PIN, PULLDOWN, PULLUP
 - `SetTick`: FAST, RESUME
 - `SPI`: READ, WRITE
+- `Sprite`: 2, A, B, C, CAMA, CAMX, CAMY, CASTDIST, CASTSIDE, CASTWALL, CASTX, CASTY, CELL, COLLISION, COMPRESSED, D, DEFINE, DIST, DOOR, E, FLASH, FRAMEBUFFER, H, HIDE SAFE, INTERRUPT, L, LOAD, LOADBMP, LOADPNG, MAPH, MAPW, MEMORY, N, NOINTERRUPT, NOSTINTERRUPT, OBJECT, OFF, RAY, RESIZE, S, SCROLL, SCROLLR, SET TRANSPARENT, SPRITES, SPRITEX, SPRITEY, ST, STINTERRUPT, T, TRANSPARENCY, V, W, WALL, X, Y
 - `SQL`: LONGSTRING
 - `Static`: FLOAT, INTEGER, STRING
 - `Struct`: CLEAR, COPY, EXTRACT, FIND, INSERT, LOAD, OFFSET, PRINT, SAVE, SIZEOF, SORT, SWAP, TYPE
