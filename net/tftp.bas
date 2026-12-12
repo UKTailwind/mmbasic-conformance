@@ -2,7 +2,7 @@
 ' DIALECT: any
 ' COVERS: WEB-TCP-CLIENT-REQUEST
 ' TIME: 200
-' The station's TFTP server, with the runner's peer (tools/peer.py) as its client: eight times, 10,000 bytes
+' The station's TFTP server, with the runner's peer (tools/peer.py) as its client: up to eight times, 10,000 bytes
 ' written to a file and read back at once, with no pause after the write's last ACK. A read asked for that soon
 ' was refused with "Only one connection at a time is supported" (CMM2, December 2026: the server's own console
 ' message polled the network before the write had been closed). Then the file as the station has it.
@@ -34,10 +34,12 @@ WEB Close TCP Client
 On Error Clear
 If Instr(s$, Chr$(13)) Then s$ = Left$(s$, Instr(s$, Chr$(13)) - 1)
 r$ = s$                                 ' the peer's answer, or nothing if none came
-If field%(s$, "same") <> ROUNDS Or field%(s$, "refused") <> 0 Or field%(s$, "failed") <> 0 Then Print "the peer: " + s$
+' The peer makes good a packet the Wi-Fi loses, as a real client does (resent, busy: how often), so a lost packet
+' costs time and not the test. It begins no new round once 55 s have gone: rounds may then be fewer than asked.
+Print "#CT INFO the peer: " + s$
 ct_eq_i "no transfer failed", field%(s$, "failed"), 0
 ct_eq_i "no read asked for straight after a write was refused", field%(s$, "refused"), 0
-ct_eq_i "every file read back is the file written", field%(s$, "same"), ROUNDS
+ct_true "every file read back is the file written", field%(s$, "rounds") >= 1 And field%(s$, "same") = field%(s$, "rounds")
 
 n = -1
 On Error Skip

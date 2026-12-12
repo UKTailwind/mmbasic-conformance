@@ -851,8 +851,18 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
                     sys.path.insert(0, os.path.join(HERE, "tools"))
                     import peer as peer_mod
                     pip = st.get("peer_ip") or peer_mod.local_ip(info.get("WIFI", "0.0.0.0"))
-                    pport = int(st.get("peer_port", 47011))
-                    peer = (pip, pport, peer_mod.start("0.0.0.0", pport))
+                    # a port of its own for each run on this PC at once: 47011, or the next ten up that is free
+                    # (in tens: the modules use the port above the peer's as one where nothing listens)
+                    pport, servers = int(st.get("peer_port", 47011)), None
+                    for pport in range(pport, pport + 100, 10):
+                        try:
+                            servers = peer_mod.start("0.0.0.0", pport)
+                            break
+                        except OSError:
+                            continue
+                    if servers is None:
+                        raise IOError("no free port for the network modules' peer from %d up" % int(st.get("peer_port", 47011)))
+                    peer = (pip, pport, servers)
                     print("  the peer for the network modules is %s:%d" % (pip, pport))
                 for k in ("text",):
                     m[k] = m[k].replace("@PEERIP@", peer[0]).replace("@PEERPORT@", str(peer[1]))

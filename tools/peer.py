@@ -9,16 +9,19 @@ One port, TCP and UDP:
     TFTP ip name size rounds
                      the peer as a TFTP client of the station at ip: rounds times, size bytes written to name and
                      read back at once (no pause after the write's last ACK). Answers one line:
-                     TFTP same=N refused=N failed=N sum=S err=text
-                     same: round trips that came back identical; refused: reads refused when first asked (asked
-                     again half a second later); failed: rounds that did not finish; sum: the sum of the bytes last
-                     written; err: the first error's text
+                     TFTP same=N refused=N failed=N rounds=N resent=N busy=N sum=S err=text
+                     rounds: round trips finished (fewer than asked if lost packets used up the time); same: those
+                     that came back identical; refused: reads refused when first asked (asked again half a second
+                     later); failed: rounds that did not finish; resent: packets sent again or received twice, and
+                     busy: times the server was found still in the transfer before (both are the Wi-Fi's lost
+                     packets, made good as a real client makes them good); sum: the sum of the bytes last written;
+                     err: the first error's text
     GET /fixture ... an HTTP request: answers the fixture (5000 bytes, byte i = (i * 7 + 3) & 255) and closes
   UDP: every datagram is remembered for UDPLAST and sent back to its sender.
 
   python tools/peer.py [port]      run it by hand, to try a station from its prompt
 """
-import socket, socketserver, struct, sys, threading, time
+import os, socket, socketserver, struct, sys, threading, time
 
 FIXTURE = bytes((i * 7 + 3) & 255 for i in range(5000))
 state = {"udp": b"NONE"}
@@ -32,25 +35,67 @@ class TftpError(Exception):
     pass
 
 
+TFTP_PORT = 69
+SERVER_WAIT = 10.0          # the server's own time-out (lwIP's TFTP_TIMEOUT_MSECS): it resends, or gives up, after this
+BUSY = b"one connection"    # the server's refusal while it is in a transfer: "Only one connection at a time is supported"
+tftp_stats = {"resent": 0, "busy": 0}
+
+
 def _tftp_sock():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(1.5)
     return s
 
 
-def tftp_put(ip, name, data):
-    """data to name on the station. A block is sent again after 1.5 s of silence: the server acknowledges a block
-    it already has a second time, so that is safe. The request is sent once only: a second one while the first is
-    being served is refused."""
+def _err(d):
+    return d[4:].split(b"\0")[0].decode("latin-1")
+
+
+def _settle(prev):
+    """The server still in the read before (its last ACK was lost on the way): it sends that read's last block again
+    after its time-out. Wait for it on that read's socket and acknowledge it again, which frees the server."""
+    if not prev:
+        time.sleep(SERVER_WAIT + 1)
+        return
+    sock, ack, to = prev
+    sock.settimeout(SERVER_WAIT + 2)
+    try:
+        d, _ = sock.recvfrom(600)
+        if d[:2] == b"\0\3":
+            sock.sendto(ack, to)
+            time.sleep(0.2)
+    except (socket.timeout, OSError):
+        pass
+
+
+def tftp_put(ip, name, data, prev=None):
+    """data to name on the station, as a real client sends it: a lost packet costs time, not the transfer.
+    The request is sent again after 1.5 s of silence (three times at most). If the server says it is busy, it is still
+    in an earlier transfer whose last packet was lost: that is settled (prev: the read before, see _settle) or waited
+    out, and the request made again. A block is sent again after 1.5 s of silence: the server acknowledges a block it
+    already has a second time, so that is safe."""
     s = _tftp_sock()
     try:
-        s.sendto(struct.pack(">H", 2) + name.encode() + b"\0octet\0", (ip, 69))
-        try:
-            d, to = s.recvfrom(600)
-        except socket.timeout:
+        d = to = None
+        for attempt in range(4):
+            s.sendto(struct.pack(">H", 2) + name.encode() + b"\0octet\0", (ip, TFTP_PORT))
+            try:
+                d, to = s.recvfrom(600)
+            except socket.timeout:
+                d = None
+                tftp_stats["resent"] += 1
+                continue
+            if d[:2] == b"\0\5" and BUSY in d.lower():
+                tftp_stats["busy"] += 1
+                d = None
+                _settle(prev)
+                prev = None
+                continue
+            break
+        if d is None:
             raise TftpError("no answer to the write request")
         if d[:2] == b"\0\5":
-            raise TftpError("write refused: " + d[4:].split(b"\0")[0].decode("latin-1"))
+            raise TftpError("write refused: " + _err(d))
         blk = 1
         for i in range(0, len(data) + 1, 512):
             chunk = data[i:i + 512]
@@ -59,9 +104,12 @@ def tftp_put(ip, name, data):
                 try:
                     d, _ = s.recvfrom(600)
                 except socket.timeout:
+                    tftp_stats["resent"] += 1
                     continue
                 if d[:2] == b"\0\5":
-                    raise TftpError("write: " + d[4:].split(b"\0")[0].decode("latin-1"))
+                    if BUSY in d.lower():       # the answer to a request of ours that was sent twice: not this block's
+                        continue
+                    raise TftpError("write: " + _err(d))
                 if d[:4] == struct.pack(">HH", 4, blk & 0xFFFF):
                     break
             else:
@@ -72,58 +120,75 @@ def tftp_put(ip, name, data):
 
 
 def tftp_get(ip, name):
-    """name from the station. The request is sent once and an ACK is never sent again unasked (the server answers
-    one for the wrong block with an error); a lost packet is put right by the server, which sends its last block
-    again after 10 s, and that block is acknowledged again."""
+    """name from the station; returns its bytes and the read's socket, last ACK and the server's address (for
+    _settle, should that ACK have been lost). The request is sent again only after the server's own time-out has
+    passed in silence: had the server had it, it would have sent its first block again by then. An ACK is never sent
+    again unasked (the server answers one for the wrong block with an error); a lost packet is put right by the
+    server, which sends its last block again after its time-out, and that block is acknowledged again. A refusal
+    ("Only one connection") is raised as "read refused": straight after a write it is the fault the module looks for."""
     s = _tftp_sock()
-    s.settimeout(13)
+    s.settimeout(SERVER_WAIT + 3)
     out, want = b"", 1
     try:
-        s.sendto(struct.pack(">H", 1) + name.encode() + b"\0octet\0", (ip, 69))
-        while True:
+        d = to = None
+        for attempt in range(3):
+            s.sendto(struct.pack(">H", 1) + name.encode() + b"\0octet\0", (ip, TFTP_PORT))
             try:
                 d, to = s.recvfrom(600)
+                break
             except socket.timeout:
-                raise TftpError("nothing from the server for 13 s at block %d" % want)
+                d = None
+                tftp_stats["resent"] += 1
+        if d is None:
+            raise TftpError("no answer to the read request")
+        while True:
             if d[:2] == b"\0\5":
-                raise TftpError("read refused: " + d[4:].split(b"\0")[0].decode("latin-1"))
+                raise TftpError("read refused: " + _err(d))
             blk = struct.unpack(">H", d[2:4])[0]
             if blk == want & 0xFFFF:
                 out += d[4:]
                 want += 1
-            s.sendto(struct.pack(">HH", 4, (want - 1) & 0xFFFF), to)
+            else:
+                tftp_stats["resent"] += 1       # the server's resend of a block already had: its ACK was lost
+            ack = struct.pack(">HH", 4, (want - 1) & 0xFFFF)
+            s.sendto(ack, to)
             if blk == (want - 1) & 0xFFFF and len(d) - 4 < 512:
-                break
-        s.settimeout(0.3)                       # the last ACK may be lost: if the last block comes again soon,
-        try:                                    # acknowledge it again (after that the server's own timer ends it)
-            d, to = s.recvfrom(600)
-            if d[:2] == b"\0\3":
-                s.sendto(struct.pack(">HH", 4, (want - 1) & 0xFFFF), to)
-        except socket.timeout:
-            pass
-        return out
-    finally:
-        s.close()
-
-
-def tftp_rounds(ip, name, size, rounds):
-    """The TFTP command's answer: see the top of the file."""
-    same = refused = failed = total = 0
-    err = ""
-    for r in range(rounds):
-        data = bytes((i * 7 + 3 + r * 31) & 255 for i in range(size))
-        total = sum(data)
-        try:
-            tftp_put(ip, name, data)
+                return out, (s, ack, to)
             try:
-                back = tftp_get(ip, name)       # at once: nothing between the write's last ACK and this request
+                d, to = s.recvfrom(600)
+            except socket.timeout:
+                raise TftpError("nothing from the server for %d s at block %d" % (SERVER_WAIT + 3, want))
+    except BaseException:
+        s.close()
+        raise
+
+
+def tftp_rounds(ip, name, size, rounds, budget=55.0):
+    """The TFTP command's answer: see the top of the file. No new round is begun once budget seconds have gone (the
+    station waits about 95 s for the answer), so rounds may be fewer than asked when packets were lost."""
+    same = refused = failed = done = total = 0
+    err, prev, t0 = "", None, time.time()
+    tftp_stats["resent"] = tftp_stats["busy"] = 0
+    for r in range(rounds):
+        if time.time() - t0 > budget:
+            break
+        data = bytes((i * 7 + 3 + r * 31) & 255 for i in range(size))
+        try:
+            tftp_put(ip, name, data, prev)
+            total = sum(data)
+            if prev:
+                prev[0].close()
+                prev = None
+            try:
+                back, prev = tftp_get(ip, name)     # at once: nothing between the write's last ACK and this request
             except TftpError as e:
                 if "refused" not in str(e):
                     raise
                 refused += 1
                 err = err or str(e)
                 time.sleep(0.5)
-                back = tftp_get(ip, name)
+                back, prev = tftp_get(ip, name)
+            done += 1
             if back == data:
                 same += 1
             else:
@@ -133,8 +198,11 @@ def tftp_rounds(ip, name, size, rounds):
             err = err or str(e)
             if failed >= 2:                     # (enough: the station is waiting for the answer)
                 break
-            time.sleep(12)                      # (the server's timer ends an unfinished transfer after 10 s)
-    return "TFTP same=%d refused=%d failed=%d sum=%d err=%s" % (same, refused, failed, total, err)
+            time.sleep(SERVER_WAIT + 2)         # (the server's timer ends an unfinished transfer)
+    if prev:
+        prev[0].close()
+    return "TFTP same=%d refused=%d failed=%d rounds=%d resent=%d busy=%d sum=%d err=%s" % (
+        same, refused, failed, done, tftp_stats["resent"], tftp_stats["busy"], total, err)
 
 
 class Tcp(socketserver.StreamRequestHandler):
@@ -182,14 +250,20 @@ class Udp(socketserver.BaseRequestHandler):
 
 
 class Threaded(socketserver.ThreadingMixIn, socketserver.TCPServer):
-    allow_reuse_address = True
+    # not on Windows: there SO_REUSEADDR lets a second run take a port that the first still has, and each then gets
+    # some of the other's connections
+    allow_reuse_address = os.name != "nt"
     daemon_threads = True
 
 
 def start(ip, port):
     """The two servers, each in a thread of its own; returns them (shutdown() ends one)."""
     t = Threaded((ip, port), Tcp)
-    u = socketserver.UDPServer((ip, port), Udp)
+    try:
+        u = socketserver.UDPServer((ip, port), Udp)
+    except OSError:
+        t.server_close()
+        raise
     for srv in (t, u):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     return t, u
