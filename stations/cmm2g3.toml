@@ -1,5 +1,7 @@
 # The Colour Maximite 2, generation 3: onboard WiFi. One firmware binary for every generation.
 # The console is the board's serial console, at 115200.
+# Its bridge is a CH340, which has no serial number: the port is found by the hub socket the lead is in.
+usb_location = "1-6.3.1"       # (COM61 on 12 December 2026). Moved to another socket: mmct.py lists the ports
 port = "COM61"
 baud = 115200
 family = "cmm2"

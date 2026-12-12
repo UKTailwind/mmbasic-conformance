@@ -1,8 +1,9 @@
 """mmct.py: the MMBasic conformance runner (docs/Conformance_Test_Plan.md in the CMM2 tree).
 
-  mmct.py run STATION [--only a,b] [--skip a,b] [--tier core,cap] [--build NAME] [--no-restart]
+  mmct.py run STATION [--only a,b] [--skip a,b] [--tier core,cap] [--build NAME] [--no-restart] [--port COMx]
                                                                  run the suite on one station (--build: the station
-                                                                 has been flashed with another build for now)
+                                                                 has been flashed with another build for now; --port:
+                                                                 that port, not the one the profile's USB names find)
   mmct.py list                                                   the modules, what each needs and covers
   mmct.py card STATION [--wait SECONDS]                          the human check: test card, tone, a key (human/SHEET.md)
   mmct.py reset STATION                                          the profile's reset command (a hung board)
@@ -45,12 +46,58 @@ PAGER = "PRESS ANY KEY ..."
 class Board:
     """A console on a serial port: the pacing and the prompt rules are those of the PicoMite's Bas/elite_tools/pc3.py."""
 
-    def __init__(self, port, baud):
+    def __init__(self, port, baud, finder=None):
+        self.port, self.baud, self.finder = port, baud, finder    # finder: the port looked up again (find_port)
         self.s = serial.Serial(port, baud, timeout=0.05, write_timeout=5)
         self.raw = []
 
     def close(self):
         self.s.close()
+
+    def reopen(self, wait):
+        """The port closed and opened again: a USB console goes away with the processor and comes back, perhaps under
+        another name (the finder looks it up again). True if it opened within wait seconds."""
+        try:
+            self.s.close()
+        except (serial.SerialException, OSError):
+            pass
+        t0 = time.time()
+        while time.time() - t0 < wait:
+            try:
+                if self.finder:
+                    self.port = self.finder()
+                self.s = serial.Serial(self.port, self.baud, timeout=0.05, write_timeout=5)
+                return True
+            except (serial.SerialException, OSError):      # (find_port's "not there" is an OSError too)
+                time.sleep(0.5)
+        return False
+
+    def wait_boot(self, limit=45.0, silent=6.0):
+        """After a restart, before anything is typed: the board's start-up read until it ends at the prompt, or has
+        stopped for 5 s (15 s after a "connecting ..." line: Wi-Fi joining), or nothing has come for `silent` seconds
+        (it was printed while the port was closed). A key during start-up can stop a board: a PicoMiteVGA at 504 MHz
+        locked up when the runner's Ctrl-C reached it before the firmware could take one (12 December 2026; fixed in
+        the firmware, but a runner should not race a start-up). True if the prompt was seen."""
+        buf, t0, last = "", time.time(), None
+        while time.time() - t0 < limit:
+            try:
+                t = self._read()
+            except serial.SerialException:
+                return False
+            now = time.time()
+            if t:
+                buf, last = buf + t, now
+                if self._at_prompt(ANSI.sub("", buf)):
+                    return True
+                continue
+            if last is None:
+                if now - t0 > silent:
+                    return False
+            else:
+                tail = ANSI.sub("", buf).rstrip().rsplit("\n", 1)[-1]
+                if now - last > (15.0 if re.search(r"connecting", tail, re.I) else 5.0):
+                    return False
+        return False
 
     def _read(self):
         b = self.s.read(4096)
@@ -116,54 +163,55 @@ class Board:
         time.sleep(LINE_GAP)
 
     def attention(self):
-        """Ctrl-C twice, then a prompt. True if the board answered."""
-        for _ in range(2):
-            self.s.write(b"\x03")
-            time.sleep(0.3)
-        self.drain(0.3)
-        self.s.write(b"\r")
-        if self.wait_prompt(5)[1]:
-            return True
-        self.s.write(b"\x18" * 8)                      # left waiting in XMODEM R by a run that was stopped: cancel it
-        time.sleep(2.0)
-        self.drain(0.3)
-        self.s.write(b"\r")
-        return self.wait_prompt(5)[1]
+        """Ctrl-C twice, then a prompt. True if the board answered. A port that cannot be written to (a write that
+        times out: a USB console that is not there, or a board stuck) or read is no answer, not a traceback."""
+        try:
+            for _ in range(2):
+                self.s.write(b"\x03")
+                time.sleep(0.3)
+            self.drain(0.3)
+            self.s.write(b"\r")
+            if self.wait_prompt(5)[1]:
+                return True
+            self.s.write(b"\x18" * 8)                  # left waiting in XMODEM R by a run that was stopped: cancel it
+            time.sleep(2.0)
+            self.drain(0.3)
+            self.s.write(b"\r")
+            return self.wait_prompt(5)[1]
+        except serial.SerialException:                 # (SerialTimeoutException is one)
+            return False
 
     def restart(self, wait=45):
         """CPU RESTART, then a prompt again: the mode, the font, the colours, the pins and the rest as the board has
         them after a reset, whatever the last program left. The port is closed and opened again (a USB console goes
-        away with the processor), and nothing is typed in the first three seconds. On a board with Wi-Fi the prompt is
-        not enough: it is ready when it has its address again. True if the board answers."""
-        port, baud = self.s.port, self.s.baudrate
-        self.drain(0.05)
+        away with the processor), and nothing is typed until the board has started (wait_boot). On a board with Wi-Fi
+        the prompt is not enough: it is ready when it has its address again. True if the board answers."""
         try:
+            self.drain(0.05)
             self.send_line("CPU RESTART")
             time.sleep(0.3)
             self.s.close()
         except (serial.SerialException, OSError):
             pass
         time.sleep(3.0)
-        t0, opened = time.time(), False
-        while time.time() - t0 < wait:
-            try:
-                self.s = serial.Serial(port, baud, timeout=0.05, write_timeout=5)
-                opened = True
-                break
-            except (serial.SerialException, OSError):
-                time.sleep(0.5)
-        if not opened:
+        t0 = time.time()
+        if not self.reopen(wait):
             return False
+        self.wait_boot(max(5.0, wait - (time.time() - t0)))
         ok = False
         while not ok and time.time() - t0 < wait:
-            self.drain(0.5)
+            try:
+                self.drain(0.5)
+            except serial.SerialException:
+                self.reopen(5)
+                continue
             ok = self.attention()
         if not ok:
             return False
         while time.time() - t0 < wait:                 # Wi-Fi: until the address is there (no Wi-Fi: an error, or none)
             try:
                 ip = self.cmd("PRINT MM.INFO(IP ADDRESS)").strip()
-            except TimeoutError:
+            except (TimeoutError, serial.SerialException):
                 break
             if ip != "0.0.0.0":
                 break
@@ -560,8 +608,12 @@ def load_xfail():
 
 
 def is_xfail(xf, station, module, label):
+    """The entry's reason if the failure is listed. An entry's station and test are each a name or a list of names
+    (stations = "all" or none: every station of the family; no test: every test of the module)."""
+    names = lambda v: v if isinstance(v, list) else [v]
     for x in xf:
-        if x.get("station", "all") in ("all", station) and x.get("family", FAMILY) == FAMILY and x["module"] == module and x.get("test", label) == label:
+        st_ok = {"all", station} & set(names(x.get("station", "all")))
+        if st_ok and x.get("family", FAMILY) == FAMILY and x["module"] == module and ("test" not in x or label in names(x["test"])):
             return x.get("reason", "listed")
     return None
 
@@ -685,6 +737,60 @@ def run_file(b, st, devname, timeout, args=None, answers=None):
     return out, "HUNG", secs
 
 
+PORT_OVERRIDE = None                                   # --port COMx: that port, whatever the profile says
+
+
+def find_port(st, name="the station"):
+    """The station's serial port, found without opening any: --port if given; else the USB device the profile names,
+    by usb_serial (a USB-serial bridge's own serial number, or a native-USB PicoMite's, which is its chip's ID) or, for
+    a bridge that has none (a CH340), usb_location (the hub socket it is plugged into: stable while the lead stays
+    there); else the profile's port. Peter, 12 December 2026: "The profiles can't work tied to a port because they keep
+    changing". A board named by USB that is not there stops the run with a list of what is: no port is tried by typing
+    into it, since another session's board may be on it."""
+    if PORT_OVERRIDE:
+        return PORT_OVERRIDE
+    ser, loc = str(st.get("usb_serial") or "").strip().upper(), str(st.get("usb_location") or "").strip()
+    if not ser and not loc:
+        if st.get("port"):
+            return st["port"]
+        raise IOError("%s: the profile names no usb_serial, usb_location or port" % name)
+    from serial.tools import list_ports
+    ports = sorted(list_ports.comports(), key=lambda p: p.device)
+    if ser:
+        hits = [p for p in ports if (p.serial_number or "").strip().upper() == ser]
+    else:
+        hits = [p for p in ports if (p.location or "").split(":")[0] == loc]
+    if len(hits) == 1:
+        return hits[0].device
+    table = "\n".join("  %-6s %-9s serial=%-18s location=%-14s %s" % (
+        p.device, "%04X:%04X" % (p.vid, p.pid) if p.vid is not None else "-", p.serial_number or "-",
+        (p.location or "-").split(":")[0], p.description) for p in ports) or "  (no serial ports)"
+    raise IOError("%s: %s the profile's %s (--port COMx to name one). The ports here:\n%s" % (
+        name, "no port has" if not hits else "%d ports have" % len(hits),
+        "usb_serial %s" % ser if ser else "usb_location %s" % loc, table))
+
+
+def open_board(st, name="the station"):
+    """The station's console, opened on the port find_port gives; looked up again whenever it is reopened."""
+    return Board(find_port(st, name), st.get("baud", 115200), finder=lambda: find_port(st, name))
+
+
+def check_chip(b, st, name):
+    """MM.INFO(ID), the chip's own number, against the profile's chip_id: a board swapped behind the same bridge (as
+    the PC3 behind COM59 was on 12 December 2026) is refused. A PicoMite gives the first 11 hex digits of its ID (its
+    USB serial number has all 16), a CMM2 24: one must begin the other. Returns the board's ID ("" if it has none)."""
+    got = b.cmd("PRINT MM.INFO(ID)").strip().upper()
+    if not re.fullmatch(r"[0-9A-F]{8,32}", got):
+        got = ""
+    want = str(st.get("chip_id") or "").strip().upper()
+    if want and not (got and (got.startswith(want) or want.startswith(got))):
+        raise IOError("%s: the profile's chip_id is %s and this board's MM.INFO(ID) is %s: another board on the same "
+                      "port?" % (name, want, got or "(none)"))
+    if not want and got:
+        print("  note: the profile has no chip_id; this board's MM.INFO(ID) is %s" % got)
+    return got
+
+
 def hard_reset(b, st, log):
     """The profile's reset command (a debug probe, an ST-Link), for a station that no longer answers Ctrl-C.
     True if it has a prompt again within a minute."""
@@ -698,11 +804,17 @@ def hard_reset(b, st, log):
     except Exception as ex:
         log.write("--- RESET failed: %s\n" % ex)
         return False
+    b.reopen(30)                                       # (a USB console went away with the chip)
+    b.wait_boot(30)                                    # nothing typed while it starts
     for _ in range(12):
-        time.sleep(5)
-        b.drain(0.2)
+        try:
+            b.drain(0.2)
+        except serial.SerialException:
+            b.reopen(10)
+            continue
         if b.attention():
             return True
+        time.sleep(5)
     return False
 
 
@@ -721,7 +833,7 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
     preamble = preamble.replace("@CTFAMILY@", st["family"])
     globals()["FAMILY"] = st["family"]
     xf = load_xfail()
-    b = Board(st["port"], st.get("baud", 115200))
+    b = open_board(st, station)
     cache = os.path.join(HERE, "results", station + "_sent.json")
     SENT.clear()
     if os.path.exists(cache):
@@ -732,13 +844,15 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
     t_start = time.time()
     try:
         if not b.attention():
-            raise IOError("%s: no prompt on %s" % (station, st["port"]))
+            raise IOError("%s: no prompt on %s" % (station, b.port))
         res["version"] = b.cmd("PRINT MM.VER").strip()
         res["device"] = b.cmd("PRINT MM.DEVICE$").strip()
-        print("%s: %s, MM.VER %s, on %s" % (station, res["device"], res["version"], st["port"]))
+        res["port"] = b.port
+        print("%s: %s, MM.VER %s, on %s" % (station, res["device"], res["version"], b.port))
         want = st.get("device")
         if want and want.lower() not in res["device"].lower():
             raise IOError("%s: the profile expects %r, the board says %r" % (station, want, res["device"]))
+        res["chip_id"] = check_chip(b, st, station)
         if "--no-restart" not in sys.argv:             # every run from the same state: the board as a reset leaves it
             if not b.restart():
                 raise IOError("%s: no prompt after CPU RESTART" % station)
@@ -842,7 +956,6 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
 
         peer = None
         home = b.cmd("PRINT CWD$").strip()              # programs run from the test folder; put back at the end
-        b.cmd('CHDIR "%s"' % top)
         for m in modules(tiers) + (borrowed() if "borrowed" in tiers else []):
             if (only and m["name"] not in only) or m["name"] in skip:
                 continue
@@ -891,6 +1004,11 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
                 print("  %-10s FAIL  line %d is longer than 255 characters" % (m["name"], long[0]))
                 continue
             try:
+                # the test folder, before every module: the modules open their files by name, and a firmware that
+                # crashed and restarted itself during the module before (the run going on from its prompt) is in A:/
+                cd = b.cmd('CHDIR "%s"' % top)
+                if cd.strip():
+                    log.write("--- CHDIR %s\n%s\n" % (top, cd))
                 send(b, st, m["name"] + ".bas", text)
                 for aux in m["head"].get("AUX", []):   # a second file the module needs (a program it chains to)
                     aux = aux.replace("@CTFAMILY@", st["family"])
@@ -922,6 +1040,8 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
             except (IOError, TimeoutError) as ex:
                 out, how, secs = str(ex), "HUNG", 0.0
                 b.attention()
+            if peer:                                   # a TFTP command of a module that crashed or ran out of time:
+                peer_mod.end_of_module()               # the peer sends nothing more into the next module
             log.write("=== %s (%s, %.1fs)\n%s\n" % (m["name"], how, secs, out))
             log.flush()
             if st.get("tidy") and how == "ok":         # a small drive: nothing of the module is left on it
@@ -952,8 +1072,11 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
                     problems.append("END's counts %s differ from the lines read %s" % (p["end"], own))
             if p["errors"]:
                 problems.append("error: " + " / ".join(p["errors"])[:200])
-            crash = re.search(r"^.*Restarted after a crash.*$", out, re.M | re.I)
-            if crash:                                  # (a CMM2 from December 2026 restarts after a crash and says so)
+            # a crash that the firmware restarted from, prompt and all, so that the run went on as if the module had
+            # ended: a CMM2 from December 2026 says "Restarted after a crash"; a PicoMite prints its registers on two
+            # lines that begin "*** FAULT" before its restart banner (a watchdog restart prints neither)
+            crash = re.search(r"^.*Restarted after a crash.*$", out, re.M | re.I) or re.search(r"\*\*\* FAULT\b[^\n]*", out)
+            if crash:
                 problems.append("the firmware crashed and restarted: " + crash.group(0).strip()[:120])
             row["problems"] = problems
             bad = bool(row["failed"] or problems)
@@ -966,13 +1089,12 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
             for f in row["failed"]:
                 print("      FAIL %s %s" % (f["n"], f["detail"]))
             for f in row["fixed"]:
-                print("      fixed: remove from xfail.toml: %s" % f)
+                print("      fixed on %s: take it off its entry in xfail.toml: %s" % (station, f))
             if how == "HUNG":
                 if not hard_reset(b, st, log):
                     print("  the station does not answer: the run stops here")
                     break
                 print("  the station did not answer and was reset (%s): the run goes on" % st["reset"][0])
-                b.cmd('CHDIR "%s"' % top)
         if b.attention():
             b.cmd('CHDIR "%s"' % home)
             if restore:                                # the program that was in memory, back where it was
@@ -1029,6 +1151,15 @@ def main():
             return v
         return default
 
+    globals()["PORT_OVERRIDE"] = opt("--port")
+    try:
+        return command(a, opt)
+    except (IOError, TimeoutError) as ex:              # a board not found, not answering, or not the one named
+        print(str(ex))
+        return 2
+
+
+def command(a, opt):
     if a[0] == "list":
         for m in modules(TIERS):
             h = m["head"]
@@ -1038,11 +1169,12 @@ def main():
         st = tomllib.load(open(os.path.join(HERE, "stations", a[1] + ".toml"), "rb"))
         st.setdefault("dir", "A:/ct")
         wait = opt("--wait", "60")
-        b = Board(st["port"], st.get("baud", 115200))
+        b = open_board(st, a[1])
         try:
             if not b.attention():
-                print("%s does not answer" % a[1])
+                print("%s does not answer on %s" % (a[1], b.port))
                 return 1
+            check_chip(b, st, a[1])
             cur = b.cmd("PRINT MM.INFO(CURRENT)").strip()
             b.cmd('MKDIR "%s"' % st["dir"])
             if not cur.lower().startswith(st["dir"].lower() + "/"):
@@ -1062,7 +1194,7 @@ def main():
             b.close()
     if a[0] == "reset":                                # the profile's reset command, then a prompt
         st = tomllib.load(open(os.path.join(HERE, "stations", a[1] + ".toml"), "rb"))
-        b = Board(st["port"], st.get("baud", 115200))
+        b = open_board(st, a[1])
         try:
             ok = hard_reset(b, st, sys.stdout)
             print("%s: %s" % (a[1], "reset, and it answers" if ok else "no prompt after the reset command"))
@@ -1075,9 +1207,12 @@ def main():
         return ledger(a[1])
     if a[0] == "cmd":
         st = tomllib.load(open(os.path.join(HERE, "stations", a[1] + ".toml"), "rb"))
-        b = Board(st["port"], st.get("baud", 115200))
+        b = open_board(st, a[1])
         try:
-            b.attention()
+            if not b.attention():
+                print("%s does not answer on %s" % (a[1], b.port))
+                return 1
+            check_chip(b, st, a[1])
             for c in a[2:]:
                 print("--- " + c)
                 print(b.cmd(c, 30))

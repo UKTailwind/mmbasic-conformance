@@ -7,8 +7,9 @@ One suite for the PicoMite and the Colour Maximite 2. The plan is in the CMM2 tr
     python mmct.py run pc3 --only file,fsops
     python mmct.py run pc3 --tier core      core, cap, native, net or borrowed (comma separated)
     python mmct.py run pc3 --build HDMIUSB --tier core    the station flashed with another build for now: checked
-    python mmct.py run pc3 --no-restart     without the CPU RESTART a run begins with
                                             against that build's keyword list (going through the variants)
+    python mmct.py run pc3 --no-restart     without the CPU RESTART a run begins with
+    python mmct.py run pc3 --port COM7      on that port, not the one the profile's USB identity finds
     python mmct.py card pc3                 the human check: test card, tone, a key (human/SHEET.md)
     python mmct.py reset pc3                the profile's reset command, for a board that no longer answers
     python mmct.py list                     the modules, what each needs and covers
@@ -39,7 +40,7 @@ The exit status is 0 when nothing is red. Each run writes `results/<station>_<ti
 | `human/` | Tier 5: `testcard.bas` and the sheet a person ticks. |
 | `borrowed.toml` | Programs in the firmware trees that already check themselves, run as they are. |
 | `stations/` | One profile a station: port, family, the device name it must report, the test folder. |
-| `xfail.toml` | The known failures, each with its reason. Empty today. |
+| `xfail.toml` | The known failures, each with its reason. An entry's `station` and `test` may each be a list. |
 | `manual.toml` | The keywords that cannot be machine-tested on the bench, each group with its reason. |
 | `suite.toml` | Where the two firmware trees and ninja are. |
 | `surface/<version>/` | Each build's command and token tables as its own compile flags give them (`gen_surface.py`), and `MATRIX.md`: the keywords that are not in every build. A run compares the board's LIST COMMANDS and LIST FUNCTIONS with its build's file. |
@@ -97,6 +98,13 @@ CMM2's RUN takes a loadable program's words as they stand on the line, a PicoMit
 any other program once for each family. A CMM2 has no LOAD for a program: to have one in memory at the prompt, run it
 (see `cap/flash.bas`). A known failure may name a `family` in `xfail.toml` in place of a station.
 
+A feature only some builds have gets a capability from `probe.bas`, for a module's REQ. `MATHNN` is the MATH commands
+for neural networks (SIGMOID, TANH, SOFTMAX, V_OUTER, CONV2D, POOL), in both firmwares from December 2026:
+`core/nnmath.bas` and `core/nnbase1.bas` need it, so an older build has them n/a. `native/nn.bas` is the CMM2's NN
+command (REQ CMD:NN, DIALECT cmm2), on its branch nn-math: until that is merged the runner does not send
+its files, so nn.mod, the models and the pictures must already be in A:/nn on the card, or it skips and names what is
+missing.
+
 A CMM2's pins (Peter, 12 December 2026): a profile may list GP0-GP9, GP14-GP20 and GP26-GP28. Never pin 40 (GP10: the
 factory-reset pin), never the plug-in Wi-Fi module's pins (32, 33, 38 and 40: GP22, GP21, GP11, GP10), never SPI2, and
 one name a pin (GP43 is GP6): the runner refuses a CMM2 profile that lists GP10, GP11, GP21, GP22 or GP40-GP46.
@@ -116,17 +124,36 @@ over what is being read back.
 ## What the runner does to a station
 
 A run begins with `CPU RESTART` (Peter, 11 December 2026), so that every run starts from the board as a reset leaves
-it: the screen mode, the font, the colours and the pins are not what the last program left. The runner waits for the
-prompt, and on a board with Wi-Fi for its address. `--no-restart` leaves it out.
+it: the screen mode, the font, the colours and the pins are not what the last program left. The runner types nothing
+while the board starts (a key during start-up can stop a board): it reads until the start-up ends at the prompt, or
+stops for 5 s (15 s after a "connecting" line), or nothing has come for 6 s; then it asks for a prompt, and on a board
+with Wi-Fi waits for its address. `--no-restart` leaves the restart out.
+
+## Which port
+
+A station's profile names its board by USB, not by its COM number, which changes (Peter, 12 December 2026):
+`usb_serial` is a USB-serial bridge's own serial number (a CH343 has one) or a native-USB PicoMite's (its chip's ID);
+`usb_location` is the hub socket, for a bridge with no serial number (a CH340), as long as its lead stays there. The
+runner finds the port from Windows' list, opening none; if the board is not there it stops and lists the ports with
+their serial numbers and sockets. It never tries a port by typing into it: another session's board may be on it.
+`port` is used only when the profile names no USB identity, and `--port COMx` overrides everything. `chip_id`, if
+given, is checked against MM.INFO(ID) once connected (a PicoMite gives 11 hex digits, a CMM2 24), so that another
+board behind the same bridge is refused; a profile without one is told the board's ID.
 
 It changes no option. It sends the modules to the profile's `dir` (A:/ct) by XMODEM and RUNs them from there, with
-the current directory set to that folder and put back at the end. RUN "file" replaces the program in memory: when
+the current directory set to that folder before every module and put back at the end. RUN "file" replaces the program in memory: when
 that program is not one of the suite's, the runner saves it to `<dir>/_saved.bas` first and loads it back at the end.
 
 ## A station that stops answering
 
 A profile's `reset` is a command that restarts the board when Ctrl-C no longer reaches it (the PC3's drives its debug
 probe with OpenOCD). The runner uses it when a module hangs, marks that module HUNG and goes on with the next.
+
+A board that crashes and restarts itself comes back to its prompt, so the run goes on as if the module had ended. The
+runner names the crash as the module's problem: a CMM2's "Restarted after a crash", or a PicoMite's first `*** FAULT`
+line (it prints its registers on two such lines before its restart banner; a watchdog restart prints neither). The
+restart leaves the board in A:/, which is why the folder is set again before every module. The network peer is told
+when each module ends, and a TFTP command still running for a module that crashed stops before its next packet.
 
 ## Not yet done (see the plan's phases)
 

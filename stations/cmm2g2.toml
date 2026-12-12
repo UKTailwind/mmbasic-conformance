@@ -1,6 +1,9 @@
 # The Colour Maximite 2, generation 2, with the plug-in Wi-Fi module. One firmware binary for every generation.
 # The console is the board's serial console, at 460800. (Profile written 12 December 2026 from the CMM2 session's
 # word; the suite had not been run on this board when it was written.)
+# Its bridge is a CH340, which has no serial number: the port is found by the hub socket the lead is in.
+usb_location = "1-6.1.4.1.4"   # (COM63 on 12 December 2026). Moved to another socket: mmct.py lists the ports
+chip_id = "240033000951333130333134"   # MM.INFO(ID), the STM32's 96-bit ID: another board in that socket is refused
 port = "COM63"
 baud = 460800
 family = "cmm2"

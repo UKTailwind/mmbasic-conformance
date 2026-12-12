@@ -1,5 +1,7 @@
 # The Colour Maximite 2, generation 1: 8 MB of SDRAM, VGA, a WiFi dongle. One firmware binary for every generation.
 # The console is the board's serial console through a CH343 adapter (its serial number 5D34009146), at 115200.
+usb_serial = "5D34009146"      # the port is found by this (find_port in mmct.py); port only if it is not there
+chip_id = "420025001851383033323631"   # MM.INFO(ID), the STM32's 96-bit ID: another board on that adapter is refused
 port = "COM65"
 baud = 115200
 family = "cmm2"

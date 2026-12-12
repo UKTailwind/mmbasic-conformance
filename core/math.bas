@@ -4,6 +4,7 @@
 ' COVERS: MATH(-CORREL MATH(-MAGNITUDE MATH(-DOTPRODUCT MATH(-M_DETERMINANT MATH(-CRC8 MATH(-CRC16 MATH(-CRC32 MATH(-LOG10
 ' COVERS: MATH-C_SUB MATH-C_DIV MATH-C_AND MATH-C_OR MATH-C_XOR MATH(-SUM MATH(-MEAN MATH(-MAX MATH(-MIN MATH(-MEDIAN MATH(-SD
 ' COVERS: MATH MATH( MATH-SET MATH-SCALE MATH-ADD MATH-M_MULT MATH-M_TRANSPOSE MATH-M_INVERSE MATH-V_NORMALISE MATH-V_CROSS MATH-C_ADD MATH-C_MUL
+' COVERS: MATH-CLAMP
 Option Explicit
 ct_begin "math"
 Const TOL = 1e-9
@@ -75,6 +76,48 @@ On Error Skip
 Math M_INVERSE sing(), mi()
 ct_err "inverse of a singular matrix", ""
 
+' --- MATH CLAMP: every element held to lo..hi, in() and out() float or integer in any pairing. A case's check is one
+' string: the error, or out()'s four values (out() is set to 7 first, so that what an earlier case left cannot pass).
+' A limit past the integers' range (1E300, as a ReLU layer has it) gave "Number too large" until 12 December 2026,
+' whatever the arrays: the limits are now made integers only for integer in and integer out (CMM2 nn-math 0f80e7b).
+Dim Float cl(3) = (-5, 0.5, 2, 9), co(3), cf(3) = (-5, 0, 2, 9), huge(0) = (1E19)
+Dim Integer ci(3) = (-5, 0, 2, 9), cj(3), ck(0)
+Math Clamp cl(), 0, 1, co()
+ct_eq_s "clamp floats, 0 to 1", clf$(co()), "0 0.5 1 1"
+Math Clamp ci(), 1, 5, cj()
+ct_eq_s "clamp integers, 1 to 5", cli$(cj()), "1 1 2 5"
+Math Set 7, co()
+On Error Skip
+Math Clamp cl(), 0, 1E300, co()
+ct_eq_s "clamp floats, 0 to 1E300 (ReLU)", clf$(co()), "0 0.5 2 9"
+On Error Clear
+Math Set 7, cj()
+On Error Skip
+Math Clamp ci(), -1E300, 1E300, cj()
+ct_eq_s "clamp integers, -1E300 to 1E300: the limits are the integers' ends", cli$(cj()), "-5 0 2 9"
+On Error Clear
+Math Set 7, cj()
+On Error Skip
+Math Clamp ci(), 0, 1E300, cj()
+ct_eq_s "clamp integers, 0 to 1E300", cli$(cj()), "0 0 2 9"
+On Error Clear
+Math Set 7, cj()
+On Error Skip
+Math Clamp cf(), 0, 1E300, cj()
+ct_eq_s "clamp floats into integers, 0 to 1E300", cli$(cj()), "0 0 2 9"
+On Error Clear
+Math Set 7, co()
+On Error Skip
+Math Clamp ci(), 0, 1E300, co()
+ct_eq_s "clamp integers into floats, 0 to 1E300", clf$(co()), "0 0 2 9"
+On Error Clear
+On Error Skip
+Math Clamp huge(), 0, 1E300, ck()
+ct_err "clamp: a float too large for the integer out() is still an error", "too large"
+On Error Skip
+Math Clamp cl(), 2, 1, co()
+ct_err "clamp with the low limit above the high", "limit"
+
 ' --- the check sums: the standard check values for the text 123456789
 s$ = "123456789"
 ct_eq_i "crc32 (ISO-HDLC)", Math(CRC32 s$, , , &HFFFFFFFF, &HFFFFFFFF, 1, 1), &HCBF43926
@@ -98,3 +141,20 @@ ct_true "math(rand) in [0,1)", x >= 0 And x < 1
 
 ct_end
 End
+
+' a MATH CLAMP case's result: the error it gave, or out()'s four values
+Function clf$(a!())
+  If MM.Errno Then
+    clf$ = "error: " + MM.ErrMsg$
+  Else
+    clf$ = Str$(a!(0)) + " " + Str$(a!(1)) + " " + Str$(a!(2)) + " " + Str$(a!(3))
+  EndIf
+End Function
+
+Function cli$(a%())
+  If MM.Errno Then
+    cli$ = "error: " + MM.ErrMsg$
+  Else
+    cli$ = Str$(a%(0)) + " " + Str$(a%(1)) + " " + Str$(a%(2)) + " " + Str$(a%(3))
+  EndIf
+End Function

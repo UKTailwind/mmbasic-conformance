@@ -1,0 +1,20 @@
+# A PicoMiteVGA on an RP2350A (12 December 2026): the VGARP2350 build, PIO VGA at 640x480 and 504 MHz, a 4 MB flash
+# (so a small A: drive), no SD card, no PSRAM. The console is the board's own USB CDC port. Flashed by UPDATE FIRMWARE
+# and the boot drive; there is no debug probe, so a module that hangs stops the run.
+usb_serial = "E2357D4FC20EE43F"   # its own USB serial number, its chip's unique ID: the port is found by it (no
+                                  # chip_id needed: no other board can be behind this one's own USB port)
+port = "COM62"
+baud = 115200
+family = "picomite"
+build = "VGARP2350"
+device = "PicoMiteVGA"
+dir = "A:/ct"
+upload = "xmodem"
+tidy = true                    # each module's files are removed from the board once it has run: A: is small
+
+# Peter, 11 December 2026: every board is for testing and anything on it may be overwritten. No OPTION AUDIO is set.
+capabilities = ["VARSFREE", "FLASHFREE"]
+
+# Nothing is connected to these (Peter removed the GP0-GP1 and GP4-GP5 wire loopbacks on 12 December 2026: the
+# GP0-GP1 wire joined PWM slice 0's A and B, and pwm's channel-B checks failed).
+pins = ["GP0", "GP1", "GP4", "GP5"]

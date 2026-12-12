@@ -49,6 +49,14 @@ Else
   Print "#CT CAP WIFI=0"
 EndIf
 
+' the MATH commands for neural networks (SIGMOID, TANH, SOFTMAX, V_OUTER, CONV2D, POOL; CMM2 branch nn-math,
+' December 2026): a firmware without them gives a syntax error here
+Dim Float ct_p1(1), ct_p2(1)
+On Error Clear
+On Error Skip
+Math Sigmoid ct_p1(), ct_p2()
+If MM.Errno = 0 Then Print "#CT CAP MATHNN=1" Else Print "#CT CAP MATHNN=0"
+
 On Error Clear
 Print "#CT CAP FILE=1"
 End

@@ -1,0 +1,34 @@
+# The PC3 version 3.4 (12 December 2026): RP2350B, PSRAM, HDMI, USB host, WiFi (its clock on GP26), the loader,
+# the SD card in its 4-bit mode on GP28-GP33. The console is the board's UART bridge, a CH343 (serial 5CFA009418).
+usb_serial = "5CFA009418"      # its CH343, soldered to the board: the port is found by this
+chip_id = "E5DB93C07DF"        # MM.INFO(ID): checked once connected, so another board behind it is refused
+port = "COM6"                  # (the PC3 3.4 that replaced the COM59 board, 12 December 2026)
+baud = 115200
+family = "picomite"            # picomite or cmm2: a module's DIALECT is compared with this
+build = "PC3"                  # the COMPILE name of the firmware the station runs
+device = "PicoMitePC3"         # MM.DEVICE$ must contain this, or the run is refused
+dir = "A:/ct"                  # where the modules are sent and where they keep their files
+upload = "xmodem"
+
+# What cannot be probed from the firmware. LOOP = a jumper is fitted; WIFI = joined to the bench's access point.
+# AUDIO = OPTION AUDIO is set and a short quiet tone may be played. VARSFREE, FLASHFREE = the saved variables, the
+# flash slots and the library may be overwritten (Peter, 10 December 2026: "free to overwrite anything on the pc3").
+capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]
+
+# The pins a module may drive, with nothing connected to them (Peter, 10 December 2026). A module names the ones it
+# needs: REQ: PIN:GP0. A jumper between two of them is found by the modules themselves, which then test more.
+pins = ["GP0", "GP1", "GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP43", "GP44", "GP45", "GP46"]
+
+# How to restart the board when it no longer answers Ctrl-C: the Raspberry Pi Debug Probe on its SWD pins, driven by
+# PlatformIO's OpenOCD 0.12 (which has no RP2350 target file, so the DAP is described here). A core-only reset
+# (SYSRESETREQ) leaves the firmware stuck in its start-up; this is the whole-chip reset the SDK's watchdog_reboot
+# makes: everything selected in PSM_WDSEL, then WATCHDOG_CTRL's trigger. The "Failed to write memory" it ends with
+# is the chip going away, as intended.
+reset_cwd = "C:/Users/peter/.platformio/packages/tool-openocd"
+reset = ["C:/Users/peter/.platformio/packages/tool-openocd/bin/openocd.exe", "-s", "openocd/scripts",
+         "-c", "adapter driver cmsis-dap", "-c", "transport select swd", "-c", "adapter speed 1000",
+         "-c", "swd newdap rp2350 cpu -expected-id 0",
+         "-c", "dap create rp2350.dap -chain-position rp2350.cpu -adiv6",
+         "-c", "target create rp2350.core0 cortex_m -dap rp2350.dap -ap-num 0x2000",
+         "-c", "init", "-c", "halt", "-c", "mww 0x40018008 0x01fffff3", "-c", "mww 0x400d8000 0x80000000",
+         "-c", "sleep 300", "-c", "shutdown"]
