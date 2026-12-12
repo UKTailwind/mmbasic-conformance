@@ -16,7 +16,7 @@ Const PORT = @PEERPORT@
 Const SIZE = 10000
 Const ROUNDS = 8
 Dim Integer i, n, total, buf(100)
-Dim String s$, f$ = "@CTDIR@/tftp.tmp", crlf$ = Chr$(13) + Chr$(10)
+Dim String s$, r$, f$ = "@CTDIR@/tftp.tmp", crlf$ = Chr$(13) + Chr$(10)
 
 On Error Skip
 Kill f$
@@ -33,6 +33,7 @@ On Error Skip
 WEB Close TCP Client
 On Error Clear
 If Instr(s$, Chr$(13)) Then s$ = Left$(s$, Instr(s$, Chr$(13)) - 1)
+r$ = s$                                 ' the peer's answer, or nothing if none came
 If field%(s$, "same") <> ROUNDS Or field%(s$, "refused") <> 0 Or field%(s$, "failed") <> 0 Then Print "the peer: " + s$
 ct_eq_i "no transfer failed", field%(s$, "failed"), 0
 ct_eq_i "no read asked for straight after a write was refused", field%(s$, "refused"), 0
@@ -56,7 +57,7 @@ If MM.Errno = 0 Then
   Close #9
 EndIf
 On Error Clear
-ct_eq_i "and its bytes add up to the same", total, field%(LGetStr$(buf(), 1, Min(LLen(buf()), 200)), "sum")
+ct_eq_i "and its bytes add up to the same", total, field%(r$, "sum")
 On Error Skip
 Kill f$
 On Error Clear

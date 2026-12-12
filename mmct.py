@@ -76,10 +76,22 @@ class Board:
     def wait_prompt(self, timeout=10.0, on_text=None):
         """Output up to the '> ' prompt. on_text(clean so far) is called as output arrives (to answer a module)."""
         buf, t0 = "", time.time()
+        late, last, asked = False, time.time(), False  # late: a prompt was seen and more text came after it
         while time.time() - t0 < timeout:
             t = self._read()
             if not t:
+                # a prompt, then lines nobody asked for (the firmware's "TFTP transfer complete", a Wi-Fi notice),
+                # then two seconds of nothing: the program had ended at that prompt
+                if late and time.time() - last > 2.0:
+                    return ANSI.sub("", buf), True
+                # the same, where the line came so close behind the prompt that the two were read as one
+                # ("> TFTP transfer complete"): ask once, with an empty line, whether the board is at its prompt
+                if not asked and time.time() - last > 2.0 and re.search(r"(^|\n)> ?[^\n]+\n(?:[^\n]*\n){0,3}$", ANSI.sub("", buf)):
+                    asked = True
+                    self.s.write(b"\r")
+                    last = time.time()
                 continue
+            last = time.time()
             buf += t
             if buf.rstrip().endswith(PAGER):              # a long listing pauses: answer, and drop the pause's text
                 buf = buf.rstrip()[:-len(PAGER)]
@@ -94,6 +106,7 @@ class Board:
                 if not tail:
                     return clean, True
                 buf += tail
+                late = True
         return ANSI.sub("", buf), False
 
     def send_line(self, line):
@@ -649,8 +662,15 @@ def run_file(b, st, devname, timeout, args=None, answers=None):
 
     # RUN's second argument: a string expression on the PicoMite, the words themselves on the CMM2
     quoted = ', "%s"' if st.get("family") != "cmm2" else ", %s"
-    b.send_line('RUN "%s/%s"%s' % (st["dir"], devname, quoted % args if args else ""))
+    line = 'RUN "%s/%s"%s' % (st["dir"], devname, quoted % args if args else "")
+    b.send_line(line)
     out, ok = b.wait_prompt(timeout, on_text if answers else None)
+    if ok and "#CT" not in out and line[:40].lower() not in out.lower() and time.time() - t0 < 5:
+        # a bare prompt with no echo of the command: the line was lost (seen straight after a module whose answers
+        # the runner had typed). Sent once more.
+        b.drain(0.3)
+        b.send_line(line)
+        out, ok = b.wait_prompt(timeout, on_text if answers else None)
     secs = time.time() - t0
     if ok:
         return out, "ok", secs
