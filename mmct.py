@@ -1,0 +1,1056 @@
+"""mmct.py: the MMBasic conformance runner (docs/Conformance_Test_Plan.md in the CMM2 tree).
+
+  mmct.py run STATION [--only a,b] [--skip a,b] [--tier core,cap] [--build NAME] [--no-restart]
+                                                                 run the suite on one station (--build: the station
+                                                                 has been flashed with another build for now)
+  mmct.py list                                                   the modules, what each needs and covers
+  mmct.py card STATION [--wait SECONDS]                          the human check: test card, tone, a key (human/SHEET.md)
+  mmct.py reset STATION                                          the profile's reset command (a hung board)
+  mmct.py static                                                 tier 0: checks over every build's surface file
+  mmct.py ledger BUILD                                           every keyword: covered, not testable, or nothing
+  mmct.py cmd STATION "PRINT MM.VER" [...]                       commands at the station's prompt
+
+A station is stations/<name>.toml. A module is a .bas file under core/ or cap/ whose first comment lines say what it
+needs (' REQ:), which firmware it is for (' DIALECT:) and what it tests (' COVERS:). The runner adds preamble.bas to
+the end of each module, sends it to the station's test folder and RUNs it; the module reports in '#CT' lines:
+
+  #CT BEGIN <module> 1
+  #CT OK <n> <label>
+  #CT FAIL <n> <label> | <detail>
+  #CT SKIP <n> <label> | <reason>
+  #CT END <module> pass=<p> fail=<f> skip=<s>
+
+BEGIN with no END is a crash or a hang and fails the module, as does an MMBasic error outside ON ERROR SKIP.
+xfail.toml lists the known failures: a listed failure is reported and is not red; a listed test that passes is
+reported as fixed. The exit status is 0 only when nothing is red.
+
+The runner changes no option on the station. It saves the program in memory to <dir>/_saved.bas before the first
+module (RUN "file" replaces the program in memory) and says so.
+"""
+import hashlib, json, os, re, sys, time, tomllib
+
+import serial
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[=>78]|\r")
+CHAR_GAP, LINE_GAP = 0.002, 0.03
+TIERS = ("core", "cap", "native", "net", "borrowed")
+SUITE = tomllib.load(open(os.path.join(HERE, "suite.toml"), "rb"))
+FORCE = "--force" in sys.argv
+PROTOCOL = 1
+PAGER = "PRESS ANY KEY ..."
+
+
+# ------------------------------------------------------------------------------------------------- the board
+class Board:
+    """A console on a serial port: the pacing and the prompt rules are those of the PicoMite's Bas/elite_tools/pc3.py."""
+
+    def __init__(self, port, baud):
+        self.s = serial.Serial(port, baud, timeout=0.05, write_timeout=5)
+        self.raw = []
+
+    def close(self):
+        self.s.close()
+
+    def _read(self):
+        b = self.s.read(4096)
+        if b:
+            t = b.decode("latin-1")
+            self.raw.append(t)
+            return t
+        return ""
+
+    def drain(self, quiet=0.2):
+        out, last = "", time.time()
+        while time.time() - last < quiet:
+            t = self._read()
+            if t:
+                out += t
+                last = time.time()
+        return out
+
+    @staticmethod
+    def _at_prompt(clean):
+        return clean.endswith("\n> ") or clean == "> " or clean.endswith("\n>") or clean == ">"
+
+    def wait_prompt(self, timeout=10.0, on_text=None):
+        """Output up to the '> ' prompt. on_text(clean so far) is called as output arrives (to answer a module)."""
+        buf, t0 = "", time.time()
+        while time.time() - t0 < timeout:
+            t = self._read()
+            if not t:
+                continue
+            buf += t
+            if buf.rstrip().endswith(PAGER):              # a long listing pauses: answer, and drop the pause's text
+                buf = buf.rstrip()[:-len(PAGER)]
+                self.s.write(b" ")
+                continue
+            clean = ANSI.sub("", buf)
+            if on_text:
+                on_text(clean)
+            if self._at_prompt(clean):
+                time.sleep(0.08)
+                tail = self._read()
+                if not tail:
+                    return clean, True
+                buf += tail
+        return ANSI.sub("", buf), False
+
+    def send_line(self, line):
+        for ch in line + "\r":
+            self.s.write(ch.encode("latin-1"))
+            time.sleep(CHAR_GAP)
+        time.sleep(LINE_GAP)
+
+    def attention(self):
+        """Ctrl-C twice, then a prompt. True if the board answered."""
+        for _ in range(2):
+            self.s.write(b"\x03")
+            time.sleep(0.3)
+        self.drain(0.3)
+        self.s.write(b"\r")
+        if self.wait_prompt(5)[1]:
+            return True
+        self.s.write(b"\x18" * 8)                      # left waiting in XMODEM R by a run that was stopped: cancel it
+        time.sleep(2.0)
+        self.drain(0.3)
+        self.s.write(b"\r")
+        return self.wait_prompt(5)[1]
+
+    def restart(self, wait=45):
+        """CPU RESTART, then a prompt again: the mode, the font, the colours, the pins and the rest as the board has
+        them after a reset, whatever the last program left. The port is closed and opened again (a USB console goes
+        away with the processor), and nothing is typed in the first three seconds. On a board with Wi-Fi the prompt is
+        not enough: it is ready when it has its address again. True if the board answers."""
+        port, baud = self.s.port, self.s.baudrate
+        self.drain(0.05)
+        try:
+            self.send_line("CPU RESTART")
+            time.sleep(0.3)
+            self.s.close()
+        except (serial.SerialException, OSError):
+            pass
+        time.sleep(3.0)
+        t0, opened = time.time(), False
+        while time.time() - t0 < wait:
+            try:
+                self.s = serial.Serial(port, baud, timeout=0.05, write_timeout=5)
+                opened = True
+                break
+            except (serial.SerialException, OSError):
+                time.sleep(0.5)
+        if not opened:
+            return False
+        ok = False
+        while not ok and time.time() - t0 < wait:
+            self.drain(0.5)
+            ok = self.attention()
+        if not ok:
+            return False
+        while time.time() - t0 < wait:                 # Wi-Fi: until the address is there (no Wi-Fi: an error, or none)
+            try:
+                ip = self.cmd("PRINT MM.INFO(IP ADDRESS)").strip()
+            except TimeoutError:
+                break
+            if ip != "0.0.0.0":
+                break
+            time.sleep(1.0)
+        self.drain(0.3)
+        return True
+
+    def cmd(self, line, timeout=15.0):
+        """One command at the prompt; its output without the echo and the prompt."""
+        self.drain(0.05)
+        self.send_line(line)
+        out, ok = self.wait_prompt(timeout)
+        if not ok:
+            raise TimeoutError("no prompt after %r: %s" % (line, out[-300:]))
+        body = [l for l in out.split("\n") if l.strip() not in ("", ">", line.strip())]
+        return "\n".join(body)
+
+    def _read_exact(self, n, deadline):
+        buf = b""
+        while len(buf) < n and time.time() < deadline:
+            buf += self.s.read(n - len(buf))
+        return buf
+
+    def xmodem_send(self, devpath, data):
+        """XMODEM R on the console, the file sent from here in 128-byte blocks padded with Ctrl-Z."""
+        SOH, EOT, ACK, NAK, CAN = 1, 4, 6, 0x15, 0x18
+        self.drain(0.05)
+        self.send_line('XMODEM R "%s"' % devpath)
+        time.sleep(0.3)
+        crc, t0 = None, time.time()
+        while time.time() - t0 < 5:                    # step over the echo: a C in the path is not a request
+            b = self.s.read(1)
+            if not b or b == b"\n":
+                break
+        seen = b""
+        while time.time() - t0 < 30:
+            b = self.s.read(1)
+            if not b:
+                continue
+            seen += b
+            if b[0] == ord("C"):
+                crc = True
+                break
+            if b[0] == NAK:
+                crc = False
+                break
+            if b"rror" in seen:
+                raise IOError("XMODEM R refused: " + seen.decode("latin-1").strip()[:120])
+        if crc is None:
+            raise TimeoutError("the station never asked for %s" % devpath)
+        blk, pos = 1, 0
+        while pos < len(data):
+            chunk = data[pos:pos + 128]
+            chunk += b"\x1a" * (128 - len(chunk))
+            pkt = bytes([SOH, blk & 0xFF, (~blk) & 0xFF]) + chunk
+            if crc:
+                c = crc16(chunk)
+                pkt += bytes([c >> 8, c & 0xFF])
+            else:
+                pkt += bytes([sum(chunk) & 0xFF])
+            for _ in range(10):
+                self.s.write(pkt)
+                r = self._read_exact(1, time.time() + 5)
+                if r and r[0] == ACK:
+                    break
+                if r and r[0] == CAN:
+                    raise IOError("the station cancelled the transfer of %s" % devpath)
+            else:
+                raise IOError("%s: block %d was never acknowledged" % (devpath, blk))
+            pos += 128
+            blk += 1
+        for _ in range(5):
+            self.s.write(bytes([EOT]))
+            r = self._read_exact(1, time.time() + 3)
+            if r and r[0] == ACK:
+                break
+        out, ok = self.wait_prompt(30)
+        if not ok:
+            raise TimeoutError("no prompt after sending %s" % devpath)
+
+
+def crc16(buf):
+    crc = 0
+    for b in buf:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+
+# ------------------------------------------------------------------------------------------------- the suite
+def read_text(path):
+    return open(path, encoding="utf-8").read().replace("\r\n", "\n")
+
+
+FAMILY = None                                           # the station's family while a run is on: header() keeps its lines
+
+
+def header(text):
+    """The ' REQ: / ' DIALECT: / ' COVERS: / ' TIME: lines at the top of a module."""
+    h = {"REQ": [], "DIALECT": "any", "COVERS": [], "TIME": 60, "ARGS": None, "AUX": [], "ANSWER": {}, "EXPECT": {},
+         "PRE": [], "POST": [], "PUT": [], "TALLY": False}
+    for line in text.split("\n"):
+        s = line.strip()
+        if not s:
+            continue
+        if not s.startswith("'"):
+            break
+        t = re.match(r"'\s*(REQ|COVERS|TIME|ARGS|AUX|PRE|POST|PUT)\s+(picomite|cmm2)\s*:", s, re.I)
+        if t:                                          # "' PRE cmm2: ...": a line for one firmware family only
+            if FAMILY and t.group(2).lower() != FAMILY:
+                continue
+            s = "' %s:%s" % (t.group(1), s[t.end():])
+        a = re.match(r"'\s*ANSWER\s+(\w+)\s*:\s?(.*)$", s, re.I)
+        if a:                                          # what the runner types when the module prints "#CT ASK name"
+            h["ANSWER"][a.group(1)] = a.group(2)
+            continue
+        a = re.match(r"'\s*EXPECT\s+(\w+)\s*:\s*\|(.*)\|\s*$", s, re.I)
+        if a:                                          # the console line that must follow "#CT OUT name", between bars
+            h["EXPECT"][a.group(1)] = a.group(2)
+            continue
+        a = re.match(r"'\s*FIND\s+(\w+)\s*:\s*\|(.*)\|\s*$", s, re.I)
+        if a:                                          # a console line somewhere after "#CT OUT name", before the next #CT line
+            h["EXPECT"][a.group(1)] = ("find", a.group(2))
+            continue
+        a = re.match(r"'\s*PUT\s*:\s*(\S+)\s*->\s*(\S+)\s*$", s, re.I)
+        if a:                                          # a file from a firmware tree (root:path), put at a path there
+            h["PUT"].append((a.group(1), a.group(2)))
+            continue
+        if re.match(r"'\s*TALLY\s*:\s*PASS\s+FAIL\s*$", s, re.I):
+            h["TALLY"] = True                          # a program's own "PASS what" / "FAIL what" lines are counted
+            continue
+        a = re.match(r"'\s*(PRE|POST)\s*:\s*(.*)$", s, re.I)
+        if a:                                          # a command at the prompt before RUN, or after the module ends
+            h[a.group(1).upper()].append(a.group(2).strip())
+            continue
+        m = re.match(r"'\s*(REQ|DIALECT|COVERS|TIME|ARGS|AUX)\s*:\s*(.*)$", s, re.I)
+        if not m:
+            continue
+        k, v = m.group(1).upper(), m.group(2).strip()
+        if k == "REQ":
+            # CMD:ARRAY-SET is the command ARRAY SET: a name's spaces are written as dashes here
+            h["REQ"] += [(w.replace("-", " ") if ":" in w else w).upper() for w in v.replace(",", " ").split() if w.lower() != "none"]
+        elif k == "COVERS":
+            h["COVERS"] += v.replace(",", " ").split()
+        elif k == "DIALECT":
+            h["DIALECT"] = v.lower()
+        elif k == "ARGS":
+            h["ARGS"] = v
+        elif k == "AUX":
+            h["AUX"] += v.replace(",", " ").split()
+        else:
+            h["TIME"] = int(v)
+    return h
+
+
+def modules(tiers):
+    out = []
+    for tier in tiers:
+        d = os.path.join(HERE, tier)
+        if not os.path.isdir(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            if f.lower().endswith(".bas"):
+                text = read_text(os.path.join(d, f))
+                if re.match(r"'\s*AUXILIARY\b", text.lstrip(), re.I):
+                    continue                           # sent with the module that names it in ' AUX:
+                out.append({"name": f[:-4], "tier": tier, "text": text, "head": header(text)})
+    return out
+
+
+def borrowed():
+    """Programs kept in the firmware trees that already check themselves, run as they are (borrowed.toml): the
+    bridge until each is folded into a module. Judged by the lines they print, not by #CT lines."""
+    p = os.path.join(HERE, "borrowed.toml")
+    if not os.path.exists(p):
+        return []
+    cfg = tomllib.load(open(p, "rb"))
+    out = []
+    for x in cfg.get("borrowed", []):
+        root, rel = x["path"].split(":", 1)
+        path = os.path.join(cfg["roots"][root], rel)
+        if x.get("kind") == "golden":                  # compared with the expected file beside it
+            own = path[:-4] + ".picomite.expected"         # the PicoMite's own, where its output differs
+            x["_expected"] = {"picomite": own if os.path.exists(own) else path[:-4] + ".expected", "cmm2": path[:-4] + ".expected"}
+        out.append({"name": x["name"], "tier": "borrowed", "text": read_text(path), "borrowed": x,
+                    "head": {"REQ": [r.upper() for r in x.get("req", [])], "DIALECT": x.get("dialect", "any"),
+                             "COVERS": x.get("covers", []), "TIME": x.get("time", 60)}})
+    return out
+
+
+def parse_borrowed(out, x, family="picomite"):
+    """Count the program's own verdict lines; the echo of the RUN command and the prompt are not among them."""
+    r = {"begin": True, "ok": [], "fail": [], "skip": [], "errors": []}
+    if x.get("kind") == "golden":
+        got = [l.rstrip() for l in out.split("\n")[1:] if l.strip() != ">"]
+        want = [l.rstrip() for l in read_text(x["_expected"][family]).split("\n")]
+        while got and got[-1] == "":
+            got.pop()
+        while want and want[-1] == "":
+            want.pop()
+        if got == want:
+            r["ok"] = [(str(i), l[:120]) for i, l in enumerate(got) if l.startswith("ok")] or [("1", "the output is the expected file")]
+        else:
+            for i in range(max(len(got), len(want))):
+                g, w = (got[i] if i < len(got) else "<nothing>"), (want[i] if i < len(want) else "<nothing>")
+                if g != w:
+                    r["fail"].append((str(i + 1), "line %d differs | got=[%s] want=[%s]" % (i + 1, g[:70], w[:70])))
+                    if len(r["fail"]) >= 4:
+                        break
+        r["end"] = (len(r["ok"]), len(r["fail"]), 0)
+        return r
+    lines = [l.strip() for l in out.split("\n")]
+    pas, fal = re.compile(x.get("pass", r"\bPASS(ED)?\b")), re.compile(x.get("fail", r"\bFAIL(ED)?\b"))
+    zero = re.compile(x["zero"]) if x.get("zero") else None
+    for i, s in enumerate(lines):
+        if zero and zero.search(s):
+            continue                                   # a summary line such as "Failed: 0"
+        if fal.search(s):
+            r["fail"].append((str(i), s[:120]))
+        elif pas.search(s):
+            r["ok"].append((str(i), s[:120]))
+        elif re.match(r"Error\b", s):
+            r["errors"].append(s)
+    r["end"] = (len(r["ok"]), len(r["fail"]), 0)
+    if len(r["ok"]) < x.get("min_pass", 1):
+        r["errors"].append("only %d passing lines, at least %d expected" % (len(r["ok"]), x.get("min_pass", 1)))
+    return r
+
+
+def parse_ct(out, expect=None, tally=False):
+    """The #CT lines of a module's output, and whatever else looks like an MMBasic error. "#CT OUT name" says that
+    the next line of console output is to be compared with the header's EXPECT name (what PRINT itself does can
+    only be judged from here): those results are counted apart from the module's own (r["console"])."""
+    r = {"begin": False, "end": None, "ok": [], "fail": [], "skip": [], "errors": [], "console": 0}
+    lines = out.split("\n")
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("#CT "):
+            p = s.split(" ", 3)
+            kind = p[1] if len(p) > 1 else ""
+            if kind == "OUT" and len(p) > 2:
+                got, want = (lines[i + 1].rstrip("\r") if i + 1 < len(lines) else "<nothing>"), (expect or {}).get(p[2])
+                r["console"] += 1
+                if isinstance(want, tuple):            # FIND: any line of what follows, up to the next #CT line
+                    seen = []
+                    for l2 in lines[i + 1:]:
+                        if l2.strip().startswith("#CT "):
+                            break
+                        seen.append(l2.strip())
+                    if want[1].strip() in seen:
+                        r["ok"].append(("c%d" % r["console"], "console: " + p[2]))
+                    else:
+                        r["fail"].append(("c%d" % r["console"], "console: %s | [%s] is not among the %d lines that follow" % (p[2], want[1], len(seen))))
+                elif want is None:
+                    r["fail"].append(("c%d" % r["console"], "console: %s | no EXPECT %s line in the module" % (p[2], p[2])))
+                elif got.rstrip() == want.rstrip() and got[:len(want)] == want:
+                    r["ok"].append(("c%d" % r["console"], "console: " + p[2]))
+                else:
+                    r["fail"].append(("c%d" % r["console"], "console: %s | got=[%s] want=[%s]" % (p[2], got, want)))
+            elif kind == "BEGIN":
+                r["begin"] = True
+            elif kind == "END":
+                m = re.search(r"pass=(\d+) fail=(\d+) skip=(\d+)", s)
+                r["end"] = tuple(int(x) for x in m.groups()) if m else (-1, -1, -1)
+            elif kind in ("OK", "FAIL", "SKIP") and len(p) > 3:
+                r[kind.lower()].append((p[2], p[3]))
+        elif tally and re.match(r"(PASS|FAIL) \S", s):
+            r["console"] += 1
+            (r["ok"] if s.startswith("PASS") else r["fail"]).append(("p%d" % r["console"], s[5:120]))
+        elif re.match(r"Error\b", s) or re.match(r"\[\d+\] ", s) and i + 1 < len(lines) and lines[i + 1].startswith("Error"):
+            r["errors"].append(s)
+    return r
+
+
+def load_surface(build, ver=None):
+    """The build's commands and functions as gen_surface.py read them from the source; None if there is no file."""
+    try:
+        ver = ver or open(os.path.join(HERE, "surface", "latest.txt")).read().strip()
+        d = json.load(open(os.path.join(HERE, "surface", ver, "%s.json" % build)))
+        d["_version"] = ver
+        return d
+    except (OSError, TypeError):
+        return None
+
+
+def norm(w):
+    """A keyword as the ledger compares it: LEFT$( and Left$ are one, MATH-SET is MATH SET, MM.INFO(EXISTS-FILE) is
+    MM.INFO EXISTS FILE."""
+    return re.sub(r"\s+", " ", w.upper().replace("-", " ").replace("(", " ").replace(")", " ")).strip()
+
+
+def static():
+    """Tier 0: what can be checked with no board, over every build's surface file."""
+    ver = open(os.path.join(HERE, "surface", "latest.txt")).read().strip()
+    xf, bad = load_xfail(), 0
+    files = sorted(f for f in os.listdir(os.path.join(HERE, "surface", ver)) if f.endswith(".json"))
+    for f in files:
+        b = load_surface(f[:-5], ver)
+        for what in ("commands", "tokens"):
+            seen = {}
+            for i, n in enumerate(b[what]):
+                if n and n.upper() in seen:
+                    label = "%s: %s %r is in the table twice (entries %d and %d)" % (b["build"], what[:-1], n, seen[n.upper()], i)
+                    why = is_xfail(xf, "static", "static", label)
+                    print(("xfail " if why else "FAIL  ") + label)
+                    bad += 0 if why else 1
+                seen.setdefault(n.upper(), i)
+    sys.path.insert(0, os.path.join(HERE, "tools"))
+    import abi                                          # the loadable programs' services table against its lock
+    for label, ok, detail in abi.check():
+        why = None if ok else is_xfail(xf, "static", "static", label)
+        print(("ok    " if ok else "xfail " if why else "FAIL  ") + label + ("" if ok else " | " + detail))
+        bad += 0 if (ok or why) else 1
+    print("static: %d builds of %s checked, %d failures" % (len(files), ver, bad))
+    return 1 if bad else 0
+
+
+def ledger(build):
+    """Every keyword of the build: covered by a module, classed as not machine-testable (manual.toml), or neither."""
+    b = load_surface(build)
+    if b is None:
+        print("no surface file for %s" % build)
+        return 2
+    inv = {}
+    ip = os.path.join(HERE, "inventory", b["family"] + ".json")
+    if os.path.exists(ip):
+        for r in json.load(open(ip))["keywords"]:
+            inv.setdefault(norm(r["name"]), set()).update(norm(x["kw"]) for x in r["subkeywords"])
+    covered = {}
+    mods = modules(("core", "cap", "native")) + borrowed()
+    mods.append({"name": "kernel", "head": header(read_text(os.path.join(HERE, "kernel", "k00.bas")))})
+    # what every run depends on at the prompt: a run that got as far as a verdict has exercised these
+    mods.append({"name": "runner", "head": {"COVERS": ["RUN", "XMODEM", "SAVE", "LOAD", "LIST", "MKDIR", "CHDIR"]}})
+    for m in mods:
+        for w in m["head"]["COVERS"]:
+            covered.setdefault(norm(w), []).append(m["name"])
+    manual = {}
+    mp = os.path.join(HERE, "manual.toml")
+    if os.path.exists(mp):
+        for g in tomllib.load(open(mp, "rb")).get("group", []):
+            for k in g["keywords"]:
+                manual[norm(k)] = g["reason"]
+    rows, seen = [], set()
+    for what in ("list_commands", "list_functions"):
+        for n in b[what]:
+            k = norm(n)
+            if not k or k in seen:
+                continue
+            seen.add(k)
+            subs = sorted(inv.get(k, ()))
+            subhit = [x for x in subs if (k + " " + x) in covered]
+            state = "covered" if k in covered else ("manual" if k in manual else "none")
+            rows.append({"name": n, "kind": what[5:-1], "state": state, "by": covered.get(k, []), "why": manual.get(k, ""),
+                         "subs": subs, "subhit": subhit})
+    os.makedirs(os.path.join(HERE, "ledger"), exist_ok=True)
+    out = os.path.join(HERE, "ledger", build + ".md")
+    tot = {s2: sum(r["state"] == s2 for r in rows) for s2 in ("covered", "manual", "none")}
+    nsub, nsubhit = sum(len(r["subs"]) for r in rows), sum(len(r["subhit"]) for r in rows)
+    with open(out, "w", encoding="utf-8") as f:
+        f.write("# Coverage ledger: %s (%s)\n\n" % (build, b["_version"]))
+        f.write("%d keywords: %d covered by a module, %d classed as not machine-testable, **%d with nothing**.\n" % (len(rows), tot["covered"], tot["manual"], tot["none"]))
+        f.write("%d sub-keywords known from the source (a superset: no build has them all); %d named by a module.\n\n" % (nsub, nsubhit))
+        f.write("## With nothing\n\n" + "  ".join("`%s`" % r["name"] for r in rows if r["state"] == "none") + "\n\n")
+        f.write("## Not machine-testable\n\n| keyword | reason |\n|---|---|\n")
+        for r in rows:
+            if r["state"] == "manual":
+                f.write("| `%s` | %s |\n" % (r["name"].replace("|", "\\|"), r["why"]))
+        f.write("\n## Covered\n\n| keyword | modules | sub-keywords named / known |\n|---|---|---|\n")
+        for r in rows:
+            if r["state"] == "covered":
+                f.write("| `%s` | %s | %s |\n" % (r["name"].replace("|", "\\|"), ", ".join(sorted(set(r["by"]))), "%d / %d" % (len(r["subhit"]), len(r["subs"])) if r["subs"] else ""))
+        f.write("\n## Sub-keywords not yet named, for the covered keywords\n\n")
+        for r in rows:
+            miss = [x for x in r["subs"] if x not in r["subhit"]]
+            if r["state"] == "covered" and miss:
+                f.write("- `%s`: %s\n" % (r["name"], ", ".join(miss)))
+    print("%s (%s): %d keywords: %d covered, %d not machine-testable, %d with nothing; sub-keywords %d of %d  -> %s" % (
+        build, b["_version"], len(rows), tot["covered"], tot["manual"], tot["none"], nsubhit, nsub, out))
+    return 0
+
+
+def load_xfail():
+    p = os.path.join(HERE, "xfail.toml")
+    if not os.path.exists(p):
+        return []
+    return tomllib.load(open(p, "rb")).get("xfail", [])
+
+
+def is_xfail(xf, station, module, label):
+    for x in xf:
+        if x.get("station", "all") in ("all", station) and x.get("family", FAMILY) == FAMILY and x["module"] == module and x.get("test", label) == label:
+            return x.get("reason", "listed")
+    return None
+
+
+# ------------------------------------------------------------------------------------------------- a run
+def capabilities(b, st, log):
+    """What the firmware says it has: the keywords it lists, what probe.bas prints, what the profile adds."""
+    caps, info = set(w.upper() for w in st.get("capabilities", [])), {}
+    if st.get("family") == "cmm2":
+        # Peter, 12 December 2026: never pin 40 (GP10, the factory-reset pin) nor the Wi-Fi module's pins (32, 33, 38
+        # and 40: GP22, GP21, GP11, GP10); GP40 to GP46 are second names of GP26-28 and GP6-9 (GP43 is GP6): one name a pin
+        banned = {"GP10", "GP11", "GP21", "GP22"} | {"GP%d" % n for n in range(40, 47)}
+        bad = sorted(banned & {p.upper() for p in st.get("pins", [])})
+        if bad:
+            raise IOError("the profile lists %s as free: on a CMM2 these are never driven (pin 40, the Wi-Fi module's "
+                          "pins, or a second name for a pin)" % ", ".join(bad))
+    caps |= {"PIN:" + p.upper() for p in st.get("pins", [])}       # the pins a module may drive: REQ: PIN:GP0
+    surface = {"commands": [], "functions": []}
+    for what, tag in (("COMMANDS", "CMD"), ("FUNCTIONS", "FUN")):
+        out = b.cmd("LIST " + what, 30)
+        log.write("--- LIST %s\n%s\n" % (what, out))
+        for line in out.split("\n"):
+            if line.strip().lower().startswith("total of"):
+                surface["total_" + what.lower()] = int(re.search(r"\d+", line).group())
+                continue
+            s = line.strip()                           # names in columns: 15 characters on a PicoMite, 19 on a CMM2
+            col = 19 if st.get("family") == "cmm2" else 15
+            for w in (s[i:i + col].strip() for i in range(0, len(s), col)):
+                if w:
+                    surface[what.lower()].append(w)
+                    caps.add("%s:%s" % (tag, w.upper()))
+    return caps, info, surface
+
+
+SENT = {}                                               # what this station was sent before: name -> [sha1, size there]
+FIXLEN = """' _fixlen.bas: XMODEM pads a file to a whole number of 128-byte blocks, and the loader refuses a padded
+' program. This copies the first n bytes of src to dst and removes src. RUN "_fixlen.bas", "src|dst|n"
+Option Explicit
+Dim String a$ = MM.CmdLine$, s$
+Dim String src$ = Field$(a$, 1, "|"), dst$ = Field$(a$, 2, "|")
+Dim Integer n = Val(Field$(a$, 3, "|")), k
+Open src$ For Input As #1
+Open dst$ For Output As #2
+Do While n > 0
+  k = Min(n, 255)
+  s$ = Input$(k, #1)
+  If Len(s$) = 0 Then Exit Do
+  Print #2, s$;
+  n = n - Len(s$)
+Loop
+Close #1, #2
+Kill src$
+Print "#FIX " + Str$(MM.Info(FILESIZE dst$))
+"""
+
+
+def send(b, st, devname, text, binary=None):
+    """A file put in the station's test folder, unless the copy there is the one sent before (same content here,
+    same size there). text is sent with CR LF line ends; binary (bytes) at its exact length."""
+    data = binary if binary is not None else text.replace("\n", "\r\n").encode("latin-1")
+    path = devname if ":" in devname else "%s/%s" % (st["dir"], devname)
+    sha = hashlib.sha1(data).hexdigest()
+    there = len(data) if binary is not None else -(-len(data) // 128) * 128
+    if SENT.get(devname) == [sha, there]:
+        try:
+            if int(float(b.cmd('PRINT MM.INFO(FILESIZE "%s")' % path).strip() or 0)) == there:
+                return 0
+        except ValueError:
+            pass
+    if binary is None:
+        b.xmodem_send(path, data)
+    else:
+        if "_fixlen.bas" not in SENT.get("_run", []):
+            b.xmodem_send(st["dir"] + "/_fixlen.bas", FIXLEN.replace("\n", "\r\n").encode("latin-1"))
+            SENT.setdefault("_run", []).append("_fixlen.bas")
+        b.xmodem_send(path + ".pad", data)
+        words = "%s.pad|%s|%d" % (path, path, len(data))        # (a CMM2's RUN takes the words as they stand)
+        out = b.cmd('RUN "%s/_fixlen.bas", %s' % (st["dir"], words if st.get("family") == "cmm2" else '"%s"' % words), 120)
+        if "#FIX %d" % len(data) not in out:
+            raise IOError("%s did not arrive at its length: %s" % (devname, out.strip()[-120:]))
+    SENT[devname] = [sha, there]
+    return len(data)
+
+
+def run_file(b, st, devname, timeout, args=None, answers=None):
+    """RUN the file; the output, how it ended (ok / TIMEOUT / HUNG) and the seconds it took. When the program
+    prints "#CT ASK name" the runner types answers[name]: a line and Enter, or, ending in a backslash, the
+    characters alone (for INKEY$)."""
+    b.drain(0.05)
+    t0 = time.time()
+    asked = set()
+
+    def on_text(clean):
+        for name in re.findall(r"#CT ASK (\w+)[ \t]*\n", clean):
+            if name not in asked:
+                asked.add(name)
+                text = (answers or {}).get(name, "")
+                time.sleep(0.15)                       # let the program reach its INPUT
+                raw = text[:-1] if text.endswith("\\") else text + "\r"
+                raw = re.sub(r"\\x([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), raw)   # \x03 is Ctrl-C
+                for ch in raw:
+                    b.s.write(ch.encode("latin-1"))
+                    time.sleep(0.01)
+
+    # RUN's second argument: a string expression on the PicoMite, the words themselves on the CMM2
+    quoted = ', "%s"' if st.get("family") != "cmm2" else ", %s"
+    b.send_line('RUN "%s/%s"%s' % (st["dir"], devname, quoted % args if args else ""))
+    out, ok = b.wait_prompt(timeout, on_text if answers else None)
+    secs = time.time() - t0
+    if ok:
+        return out, "ok", secs
+    if b.attention():
+        return out, "TIMEOUT", secs
+    return out, "HUNG", secs
+
+
+def hard_reset(b, st, log):
+    """The profile's reset command (a debug probe, an ST-Link), for a station that no longer answers Ctrl-C.
+    True if it has a prompt again within a minute."""
+    cmd = st.get("reset")
+    if not cmd:
+        return False
+    import subprocess
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=90, cwd=st.get("reset_cwd") or None)
+        log.write("--- RESET %s\n%s\n" % (cmd[0], (r.stdout + r.stderr)[-600:]))
+    except Exception as ex:
+        log.write("--- RESET failed: %s\n" % ex)
+        return False
+    for _ in range(12):
+        time.sleep(5)
+        b.drain(0.2)
+        if b.attention():
+            return True
+    return False
+
+
+def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
+    st = tomllib.load(open(os.path.join(HERE, "stations", station + ".toml"), "rb"))
+    if build:                                          # the station is running another build for now: checked
+        st["build"] = build                            # against that build's surface, whatever MM.DEVICE$ says
+        st.pop("device", None)
+    st.setdefault("dir", "A:/ct")
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    outdir = os.path.join(HERE, "results", "%s_%s" % (station, stamp))
+    os.makedirs(outdir, exist_ok=True)
+    log = open(os.path.join(outdir, "console.log"), "w", encoding="utf-8")
+    preamble = read_text(os.path.join(HERE, "preamble.bas")).replace("@CTDIR@", st["dir"])
+    preamble = preamble.replace("@CTPINS@", ",".join(p2.upper() for p2 in st.get("pins", [])))
+    preamble = preamble.replace("@CTFAMILY@", st["family"])
+    globals()["FAMILY"] = st["family"]
+    xf = load_xfail()
+    b = Board(st["port"], st.get("baud", 115200))
+    cache = os.path.join(HERE, "results", station + "_sent.json")
+    SENT.clear()
+    if os.path.exists(cache):
+        SENT.update(json.load(open(cache)))
+    SENT.pop("_run", None)
+    res = {"station": station, "started": stamp, "protocol": PROTOCOL, "modules": []}
+    red = []
+    t_start = time.time()
+    try:
+        if not b.attention():
+            raise IOError("%s: no prompt on %s" % (station, st["port"]))
+        res["version"] = b.cmd("PRINT MM.VER").strip()
+        res["device"] = b.cmd("PRINT MM.DEVICE$").strip()
+        print("%s: %s, MM.VER %s, on %s" % (station, res["device"], res["version"], st["port"]))
+        want = st.get("device")
+        if want and want.lower() not in res["device"].lower():
+            raise IOError("%s: the profile expects %r, the board says %r" % (station, want, res["device"]))
+        if "--no-restart" not in sys.argv:             # every run from the same state: the board as a reset leaves it
+            if not b.restart():
+                raise IOError("%s: no prompt after CPU RESTART" % station)
+            print("  CPU RESTART: the board is as a reset leaves it")
+
+        # the test folder, and the program in memory kept
+        top = st["dir"]
+        log.write(b.cmd('MKDIR "%s"' % top) + "\n")      # an error here is "it is already there"
+        # RUN "file" replaces the program in memory. Keep what is there, unless it is one of ours (a module left by
+        # an earlier run, or the copy this runner put back): saving that would overwrite the copy worth having.
+        current = b.cmd("PRINT MM.INFO(CURRENT)").strip()
+        res["program_before"] = current
+        restore = False
+        if current.lower() == (top + "/_saved.bas").lower():
+            restore = True                             # the copy an earlier run put back: still the one to put back
+            print("  the program in memory is the copy kept in %s/_saved.bas: it is put back at the end" % top)
+        elif current.lower().startswith(top.lower() + "/"):
+            print("  the program in memory is the suite's own (%s): nothing to keep" % current)
+        else:
+            saved = b.cmd('SAVE "%s/_saved.bas"' % top, 30)
+            log.write("--- SAVE (%s)\n%s\n" % (current, saved))
+            restore = "rror" not in saved
+            print("  the program in memory (%s) %s" % (current, "is kept in %s/_saved.bas and is put back at the end" % top
+                                                       if restore else "could not be saved: " + saved.strip()[:80]))
+
+        caps, info, surface = capabilities(b, st, log)
+        caps.add(st["family"].upper())
+
+        # the kernel: the one program compared with a golden file; what the preamble relies on
+        ktext = read_text(os.path.join(HERE, "kernel", "k00.bas"))
+        kwant = [l.rstrip() for l in read_text(os.path.join(HERE, "kernel", "k00.expected")).strip().split("\n")]
+        send(b, st, "k00.bas", ktext)
+        out, how, secs = run_file(b, st, "k00.bas", 30)
+        log.write("=== kernel (%s, %.1fs)\n%s\n" % (how, secs, out))
+        kgot = [l.rstrip() for l in out.split("\n") if l.startswith("K")]
+        if how != "ok" or kgot != kwant:
+            print("  KERNEL FAILED: the station's run stops here. Got:\n    " + "\n    ".join(kgot or [out[-300:]]))
+            res["kernel"] = "FAIL"
+            red.append("kernel")
+            if restore and b.attention():
+                log.write("--- LOAD\n%s\n" % b.cmd('LOAD "%s/_saved.bas"' % top, 30))
+            return finish(res, red, outdir, log, t_start)
+        res["kernel"] = "ok"
+        print("  kernel ok")
+
+        # the probe: what cannot be read from the keyword lists
+        send(b, st, "probe.bas", read_text(os.path.join(HERE, "probe.bas")))
+        out, how, secs = run_file(b, st, "probe.bas", 30)
+        log.write("=== probe (%s)\n%s\n" % (how, out))
+        for line in out.split("\n"):
+            m = re.match(r"#CT CAP (\w+)=(.*)$", line.strip())
+            if m:
+                info[m.group(1)] = m.group(2).strip()
+                if m.group(2).strip() not in ("0", "", "no"):
+                    caps.add(m.group(1).upper())
+        # names for what the keyword lists and the device name show, so that a module's REQ can be short
+        dev = res["device"].upper()
+        for chip in ("RP2040", "RP2350"):
+            if chip in dev:
+                caps.add(chip)
+        for cap, key in (("STRUCT", "CMD:TYPE"), ("FRAMEBUFFER", "CMD:FRAMEBUFFER"), ("LOADER", "CMD:USER"),
+                         ("GUICONTROLS", "FUN:CTRLVAL("), ("THREADS", "CMD:THREAD"), ("LONGSTRING", "CMD:LONGSTRING")):
+            if key in caps:
+                caps.add(cap)
+        res["info"], res["capabilities"] = info, sorted(c for c in caps if ":" not in c)
+        json.dump(surface, open(os.path.join(outdir, "surface.json"), "w"), indent=1)
+        print("  capabilities: " + " ".join(res["capabilities"]))
+        print("  surface: %d commands, %d functions" % (len(surface["commands"]), len(surface["functions"])))
+        res["notes"] = []
+        exp = load_surface(st.get("build"))
+        if exp is None:
+            res["notes"].append("no surface file for build %s: run tools/gen_surface.py" % st.get("build"))
+            print("  note: " + res["notes"][-1])
+        else:
+            diffs = []
+            for mine, theirs, what in ((surface["commands"], exp["list_commands"], "command"), (surface["functions"], exp["list_functions"], "function")):
+                a, b2 = {n.upper() for n in mine}, {n.upper() for n in theirs}
+                diffs += ["%s %s is on the board and not in the source's list" % (what, n) for n in sorted(a - b2)]
+                diffs += ["%s %s is in the source's list and not on the board" % (what, n) for n in sorted(b2 - a)]
+            row = {"name": "surface", "tier": "static", "covers": [], "passed": 0 if diffs else 1, "skipped": 0, "xfailed": [], "fixed": [],
+                   "failed": [{"n": str(i + 1), "label": d, "detail": d, "xfail": None} for i, d in enumerate(diffs)],
+                   "problems": [], "class": "FAIL" if diffs else "PASS", "secs": 0}
+            res["modules"].append(row)
+            if diffs:
+                red.append("surface")
+            print("  surface    %s the board's keywords %s surface/%s/%s.json" % (row["class"], "differ from" if diffs else "are those of", exp["_version"], st["build"]))
+            for d in diffs:
+                print("      FAIL " + d)
+        for what in ("commands", "functions"):         # the firmware's own count against the names it listed
+            if surface.get("total_" + what) not in (None, len(surface[what])):
+                res["notes"].append("LIST %s shows %d names and says 'Total of %d'" % (what.upper(), len(surface[what]), surface["total_" + what]))
+                print("  note: " + res["notes"][-1])
+
+        peer = None
+        home = b.cmd("PRINT CWD$").strip()              # programs run from the test folder; put back at the end
+        b.cmd('CHDIR "%s"' % top)
+        for m in modules(tiers) + (borrowed() if "borrowed" in tiers else []):
+            if (only and m["name"] not in only) or m["name"] in skip:
+                continue
+            row = {"name": m["name"], "tier": m["tier"], "covers": m["head"]["COVERS"]}
+            res["modules"].append(row)
+            d = m["head"]["DIALECT"]
+            missing = [r for r in m["head"]["REQ"] if r not in caps]
+            only_builds = m.get("borrowed", {}).get("builds")
+            if only_builds and st.get("build") not in only_builds:
+                missing.append("build " + "/".join(only_builds))
+            if FORCE and d not in ("any", st["family"]):       # --force: try a module on a firmware it was not written
+                d = "any"                                      # for, to see whether it is really that firmware's own
+            if d not in ("any", st["family"]) or missing:
+                row["class"] = "NOT-APPLICABLE"
+                row["note"] = "dialect %s" % d if d not in ("any", st["family"]) else "needs " + " ".join(missing)
+                print("  %-10s n/a   (%s)" % (m["name"], row["note"]))
+                continue
+            if "borrowed" not in m and "@PEER" in m["text"] + " ".join(m["head"].get("PRE", [])) + str(m["head"].get("ARGS")):
+                if peer is None:                       # the bench's end of the network tier (tools/peer.py)
+                    sys.path.insert(0, os.path.join(HERE, "tools"))
+                    import peer as peer_mod
+                    pip = st.get("peer_ip") or peer_mod.local_ip(info.get("WIFI", "0.0.0.0"))
+                    pport = int(st.get("peer_port", 47011))
+                    peer = (pip, pport, peer_mod.start("0.0.0.0", pport))
+                    print("  the peer for the network modules is %s:%d" % (pip, pport))
+                for k in ("text",):
+                    m[k] = m[k].replace("@PEERIP@", peer[0]).replace("@PEERPORT@", str(peer[1]))
+                if m["head"].get("ARGS"):
+                    m["head"]["ARGS"] = m["head"]["ARGS"].replace("@PEERIP@", peer[0]).replace("@PEERPORT@", str(peer[1]))
+            text = m["text"] if "borrowed" in m else m["text"].replace("@CTDIR@", st["dir"]).replace("@CTFAMILY@", st["family"]).rstrip("\n") + "\n" + preamble
+            long = [i + 1 for i, l in enumerate(text.split("\n")) if len(l) > 255]
+            if long and "borrowed" not in m:           # MMBasic refuses the whole program: say which line
+                row.update(passed=0, skipped=0, failed=[], xfailed=[], fixed=[], secs=0, problems=["line %d is longer than 255 characters" % long[0]])
+                row["class"] = "FAIL"
+                red.append(m["name"])
+                print("  %-10s FAIL  line %d is longer than 255 characters" % (m["name"], long[0]))
+                continue
+            try:
+                send(b, st, m["name"] + ".bas", text)
+                for aux in m["head"].get("AUX", []):   # a second file the module needs (a program it chains to)
+                    aux = aux.replace("@CTFAMILY@", st["family"])
+                    ap = os.path.join(HERE, m["tier"], aux)
+                    if not aux.lower().endswith((".bas", ".txt")):      # an image: sent as it is, to its exact length
+                        if not os.path.exists(ap):
+                            raise IOError("%s is not built: python native/build.py" % aux)
+                        send(b, st, os.path.basename(aux), None, open(ap, "rb").read())
+                        continue
+                    t2 = read_text(ap).replace("@CTDIR@", st["dir"])
+                    plain = re.match(r"'\s*AUXILIARY\s+PLAIN\b", t2.lstrip(), re.I) or not aux.lower().endswith(".bas")
+                    send(b, st, aux, t2 if plain else t2.rstrip("\n") + "\n" + preamble)
+                for src, dst in m["head"].get("PUT", []):
+                    src = src.replace("@CTFAMILY@", st["family"])
+                    root, _, rel = src.partition(":")          # root:path in a firmware tree, or a file of the suite's
+                    sp = os.path.join(SUITE["roots"][root], rel) if rel and root in SUITE["roots"] else os.path.join(HERE, m["tier"], src)
+                    if not os.path.exists(sp):
+                        raise IOError("%s is not there%s" % (sp, ": python native/build.py" if root not in SUITE["roots"] else ""))
+                    dst = dst.replace("@CTDIR@", st["dir"])
+                    if "/" in dst.split(":", 1)[-1].strip("/"):          # its folder, if it is not the drive's root
+                        log.write(b.cmd('MKDIR "%s"' % dst.rsplit("/", 1)[0]) + "\n")
+                    send(b, st, dst, None, open(sp, "rb").read())
+                for c in m["head"].get("PRE", []):     # an error here shows in the log; the module's own checks judge
+                    log.write("--- PRE %s\n%s\n" % (c, b.cmd(c.replace("@CTDIR@", st["dir"]), 60)))
+                out, how, secs = run_file(b, st, m["name"] + ".bas", m["head"]["TIME"], m["head"].get("ARGS"), m["head"].get("ANSWER"))
+                if how == "ok":
+                    for c in m["head"].get("POST", []):
+                        log.write("--- POST %s\n%s\n" % (c, b.cmd(c.replace("@CTDIR@", st["dir"]), 60)))
+            except (IOError, TimeoutError) as ex:
+                out, how, secs = str(ex), "HUNG", 0.0
+                b.attention()
+            log.write("=== %s (%s, %.1fs)\n%s\n" % (m["name"], how, secs, out))
+            log.flush()
+            if st.get("tidy") and how == "ok":         # a small drive: nothing of the module is left on it
+                for f in [m["name"] + ".bas"] + [os.path.basename(x) for x in m["head"].get("AUX", [])]:
+                    b.cmd('KILL "%s/%s"' % (top, f), 20)
+                    SENT.pop(f, None)
+            p = parse_borrowed(out, m["borrowed"], st["family"]) if "borrowed" in m else parse_ct(out, m["head"].get("EXPECT"), m["head"].get("TALLY"))
+            row.update(secs=round(secs, 1), passed=len(p["ok"]), skipped=len(p["skip"]), failed=[], xfailed=[], fixed=[])
+            for n, rest in p["fail"]:
+                label = rest.split(" | ")[0]
+                why = is_xfail(xf, station, m["name"], label)
+                (row["xfailed"] if why else row["failed"]).append({"n": n, "label": label, "detail": rest, "xfail": why})
+            for n, rest in p["ok"]:
+                if is_xfail(xf, station, m["name"], rest):
+                    row["fixed"].append(rest)
+            problems = []
+            if how != "ok":
+                problems.append(how)
+            if not p["begin"]:
+                problems.append("no BEGIN")
+            elif p["end"] is None:
+                problems.append("no END")
+            else:
+                c = p.get("console", 0)                    # the runner's own console checks are not in the module's END
+                mine = lambda rows: len([x for x in rows if x[0].isdigit()])   # a1, c1: a program's, the runner's
+                own = (mine(p["ok"]), mine(p["fail"]), mine(p["skip"]))
+                if p["end"] != own:
+                    problems.append("END's counts %s differ from the lines read %s" % (p["end"], own))
+            if p["errors"]:
+                problems.append("error: " + " / ".join(p["errors"])[:200])
+            crash = re.search(r"^.*Restarted after a crash.*$", out, re.M | re.I)
+            if crash:                                  # (a CMM2 from December 2026 restarts after a crash and says so)
+                problems.append("the firmware crashed and restarted: " + crash.group(0).strip()[:120])
+            row["problems"] = problems
+            bad = bool(row["failed"] or problems)
+            row["class"] = "FAIL" if bad else ("XFAIL" if row["xfailed"] else "PASS")
+            if bad:
+                red.append(m["name"])
+            print("  %-10s %-5s %3d ok %2d fail %2d xfail %2d skip  %5.1fs%s" % (
+                m["name"], row["class"], row["passed"], len(row["failed"]), len(row["xfailed"]), row["skipped"], secs,
+                "  " + "; ".join(problems) if problems else ""))
+            for f in row["failed"]:
+                print("      FAIL %s %s" % (f["n"], f["detail"]))
+            for f in row["fixed"]:
+                print("      fixed: remove from xfail.toml: %s" % f)
+            if how == "HUNG":
+                if not hard_reset(b, st, log):
+                    print("  the station does not answer: the run stops here")
+                    break
+                print("  the station did not answer and was reset (%s): the run goes on" % st["reset"][0])
+                b.cmd('CHDIR "%s"' % top)
+        if b.attention():
+            b.cmd('CHDIR "%s"' % home)
+            if restore:                                # the program that was in memory, back where it was
+                log.write("--- LOAD\n%s\n" % b.cmd('LOAD "%s/_saved.bas"' % top, 30))
+        return finish(res, red, outdir, log, t_start)
+    finally:
+        json.dump(SENT, open(cache, "w"))
+        b.close()
+        log.close()
+
+
+def finish(res, red, outdir, log, t_start):
+    res["seconds"] = round(time.time() - t_start, 1)
+    res["red"] = red
+    ms = res["modules"]
+    tot = lambda k: sum(len(m.get(k, [])) if isinstance(m.get(k), list) else m.get(k, 0) for m in ms)
+    res["totals"] = {"modules": len([m for m in ms if m["class"] != "NOT-APPLICABLE"]), "passed": tot("passed"),
+                     "failed": tot("failed"), "xfailed": tot("xfailed"), "skipped": tot("skipped")}
+    json.dump(res, open(os.path.join(outdir, "result.json"), "w"), indent=1)
+    with open(os.path.join(outdir, "SUMMARY.md"), "w", encoding="utf-8") as f:
+        f.write("# %s: %s\n\n%s, MM.VER %s. %s. %.0f s.\n\n" % (
+            res["station"], "GREEN" if not red else "RED", res.get("device", "?"), res.get("version", "?"), res["started"], res["seconds"]))
+        f.write("| module | tier | class | ok | fail | xfail | skip | secs | note |\n|---|---|---|---|---|---|---|---|---|\n")
+        for m in ms:
+            f.write("| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n" % (
+                m["name"], m["tier"], m["class"], m.get("passed", ""), len(m.get("failed", [])), len(m.get("xfailed", [])),
+                m.get("skipped", ""), m.get("secs", ""), "; ".join(m.get("problems", []) or [m.get("note", "")]).replace("|", "/")))
+        for n in res.get("notes", []):
+            f.write("\nNote: %s.\n" % n)
+        for m in ms:
+            for x in m.get("failed", []):
+                f.write("\n- **%s** FAIL %s %s" % (m["name"], x["n"], x["detail"]))
+            for x in m.get("xfailed", []):
+                f.write("\n- %s xfail %s %s (%s)" % (m["name"], x["n"], x["detail"], x["xfail"]))
+        f.write("\n")
+    t = res["totals"]
+    print("%s: %s  %d modules, %d ok, %d fail, %d xfail, %d skip, %.0f s  -> %s" % (
+        res["station"], "GREEN" if not red else "RED (%s)" % ", ".join(red), t["modules"], t["passed"], t["failed"],
+        t["xfailed"], t["skipped"], res["seconds"], outdir))
+    return 0 if not red else 1
+
+
+def main():
+    a = [x for x in sys.argv[1:] if x not in ("--force", "--no-restart")]
+    if not a:
+        print(__doc__)
+        return 2
+
+    def opt(name, default=None):
+        if name in a:
+            i = a.index(name)
+            v = a[i + 1]
+            del a[i:i + 2]
+            return v
+        return default
+
+    if a[0] == "list":
+        for m in modules(TIERS):
+            h = m["head"]
+            print("%-5s %-10s req=%-22s %s  covers: %s" % (m["tier"], m["name"], ",".join(h["REQ"]) or "-", h["DIALECT"], " ".join(h["COVERS"])))
+        return 0
+    if a[0] == "card":                                 # the human check's picture, tone and key (human/SHEET.md)
+        st = tomllib.load(open(os.path.join(HERE, "stations", a[1] + ".toml"), "rb"))
+        st.setdefault("dir", "A:/ct")
+        wait = opt("--wait", "60")
+        b = Board(st["port"], st.get("baud", 115200))
+        try:
+            if not b.attention():
+                print("%s does not answer" % a[1])
+                return 1
+            cur = b.cmd("PRINT MM.INFO(CURRENT)").strip()
+            b.cmd('MKDIR "%s"' % st["dir"])
+            if not cur.lower().startswith(st["dir"].lower() + "/"):
+                b.cmd('SAVE "%s/_saved.bas"' % st["dir"], 30)
+            b.xmodem_send(st["dir"] + "/_card.bas", read_text(os.path.join(HERE, "human", "testcard.bas")).replace("\n", "\r\n").encode("latin-1"))
+            tone = "tone " if "AUDIO" in [c.upper() for c in st.get("capabilities", [])] else ""
+            print("%s: the test card is on its screen%s. Press a key on its keyboard (within %s s)." % (a[1], " and a tone plays" if tone else "", wait))
+            b.send_line('RUN "%s/_card.bas", "%swait %s"' % (st["dir"], tone, wait))
+            out, ok = b.wait_prompt(int(wait) + 30)
+            key = re.search(r"#CT KEY (\w+)", out)
+            print("%s: picture %s; tone %s; key %s" % (a[1], "shown (" + re.search(r"#CT CARD (\S+)", out).group(1) + ")" if "#CT CARD" in out else "NOT shown: " + out.strip()[-120:],
+                                                      "played" if "#CT TONE" in out else "not played", "seen (code %s)" % key.group(1) if key and key.group(1) != "none" else "not seen"))
+            if not cur.lower().startswith(st["dir"].lower() + "/") or cur.lower().endswith("/_saved.bas"):
+                b.cmd('LOAD "%s/_saved.bas"' % st["dir"], 30)      # the program that was in memory, back
+            return 0 if ok and "#CT CARD" in out else 1
+        finally:
+            b.close()
+    if a[0] == "reset":                                # the profile's reset command, then a prompt
+        st = tomllib.load(open(os.path.join(HERE, "stations", a[1] + ".toml"), "rb"))
+        b = Board(st["port"], st.get("baud", 115200))
+        try:
+            ok = hard_reset(b, st, sys.stdout)
+            print("%s: %s" % (a[1], "reset, and it answers" if ok else "no prompt after the reset command"))
+            return 0 if ok else 1
+        finally:
+            b.close()
+    if a[0] == "static":
+        return static()
+    if a[0] == "ledger":
+        return ledger(a[1])
+    if a[0] == "cmd":
+        st = tomllib.load(open(os.path.join(HERE, "stations", a[1] + ".toml"), "rb"))
+        b = Board(st["port"], st.get("baud", 115200))
+        try:
+            b.attention()
+            for c in a[2:]:
+                print("--- " + c)
+                print(b.cmd(c, 30))
+        finally:
+            b.close()
+        return 0
+    if a[0] == "run":
+        only = opt("--only")
+        skip = opt("--skip")
+        build = opt("--build")
+        tiers = opt("--tier")
+        keep = "--keep" in a
+        return run(a[1], set(only.split(",")) if only else None, tuple(tiers.split(",")) if tiers else TIERS, keep,
+                   set(skip.split(",")) if skip else (), build)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

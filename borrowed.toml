@@ -1,0 +1,293 @@
+# Programs in the firmware trees that already check themselves, run as they are until each is folded into a module.
+# path is root:relative. A line of output matching `fail` is a failure, one matching `pass` a pass; `zero` names
+# summary lines to leave out ("Failed: 0"); fewer than min_pass passing lines is a failure (a run cut short).
+[roots]
+picomite = "D:/Dropbox/PicoMite/PicoMite"
+cmm2 = "D:/Dropbox/VSCode-STM32/CMM2V1.5"
+
+[[borrowed]]
+name = "b_struct"
+path = "picomite:Testfiles/StructTest.bas"
+req = ["STRUCT", "DISPLAY"]     # one of its tests draws a BOX from a structure: "Display not configured" without one
+covers = ["TYPE", "END-TYPE", "STRUCT", "STRUCT("]
+zero = "Review output above"
+min_pass = 100
+
+[[borrowed]]
+name = "b_nestedstruct"
+path = "picomite:Testfiles/NestedStructTest.bas"
+req = ["STRUCT"]
+covers = ["TYPE", "STRUCT"]
+
+[[borrowed]]
+name = "b_structparam"
+path = "picomite:Testfiles/StructParamTest.bas"
+req = ["STRUCT"]
+covers = ["TYPE", "STRUCT"]
+
+[[borrowed]]
+name = "b_mathstruct"
+path = "picomite:Testfiles/MathStructTest.bas"
+req = ["STRUCT"]
+covers = ["TYPE", "STRUCT"]
+
+[[borrowed]]
+name = "b_arraycopystruct"
+path = "picomite:Testfiles/ArrayCopyStructTest.bas"
+req = ["STRUCT"]
+covers = ["TYPE", "STRUCT"]
+
+[[borrowed]]
+name = "b_arraycopy"
+path = "picomite:Testfiles/ArrayCopyTest.bas"
+
+[[borrowed]]
+name = "b_arrayfunc"
+path = "picomite:Testfiles/ArrayFuncTest.bas"
+
+[[borrowed]]
+name = "b_arrayfuncbound"
+path = "picomite:Testfiles/ArrayFuncBoundTest.bas"
+
+[[borrowed]]
+name = "b_selectcase"
+path = "picomite:Testfiles/SelectCaseTest.bas"
+
+[[borrowed]]
+name = "b_subparam"
+path = "picomite:Testfiles/SubParamTest.bas"
+
+[[borrowed]]
+name = "b_doloop"
+path = "picomite:Testfiles/doloop_test.bas"
+
+[[borrowed]]
+name = "b_stringlength"
+path = "picomite:Testfiles/StringLengthTest.bas"
+
+[[borrowed]]
+name = "b_complex"
+path = "picomite:Testfiles/ComplexTest.bas"
+
+[[borrowed]]
+name = "b_mathclamp"
+path = "picomite:Testfiles/MathClampTest.bas"
+
+[[borrowed]]
+name = "b_errline"
+path = "picomite:Testfiles/ErrLineTest.bas"
+
+[[borrowed]]
+name = "t_args"
+path = "picomite:Bas/threads/targs.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_bind_p"
+path = "picomite:Bas/threads/tbind_p.bas"
+kind = "golden"
+dialect = "picomite"       # the PicoMite's own version of this test
+builds = ["PC3"]          # sized for the PC3's local-variable slots: "Not enough local variables for a thread" elsewhere
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_cond_p"
+path = "picomite:Bas/threads/tcond_p.bas"
+kind = "golden"
+dialect = "picomite"       # the PicoMite's own version of this test
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_data"
+path = "picomite:Bas/threads/tdata.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_end"
+path = "picomite:Bas/threads/tend.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_error"
+path = "picomite:Bas/threads/terror.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_eval"
+path = "picomite:Bas/threads/teval.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_exitint"
+path = "picomite:Bas/threads/texitint.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_fail"
+path = "picomite:Bas/threads/tfail.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_locals_p"
+path = "picomite:Bas/threads/tlocals_p.bas"
+kind = "golden"
+dialect = "picomite"       # the PicoMite's own version of this test
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_lock_p"
+path = "picomite:Bas/threads/tlock_p.bas"
+kind = "golden"
+dialect = "picomite"       # the PicoMite's own version of this test
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_loops"
+path = "picomite:Bas/threads/tloops.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_mainend"
+path = "picomite:Bas/threads/tmainend.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_many_p"
+path = "picomite:Bas/threads/tmany_p.bas"
+kind = "golden"
+dialect = "picomite"       # the PicoMite's own version of this test
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_mutex"
+path = "picomite:Bas/threads/tmutex.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_pause"
+path = "picomite:Bas/threads/tpause.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_prio"
+path = "picomite:Bas/threads/tprio.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_priolist"
+path = "picomite:Bas/threads/tpriolist.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_queue_p"
+path = "picomite:Bas/threads/tqueue_p.bas"
+kind = "golden"
+dialect = "picomite"       # the PicoMite's own version of this test
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_rot"
+path = "picomite:Bas/threads/trot.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_slice"
+path = "picomite:Bas/threads/tslice.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_stop_p"
+path = "picomite:Bas/threads/tstop_p.bas"
+kind = "golden"
+dialect = "picomite"       # the PicoMite's own version of this test
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_stopcut"
+path = "picomite:Bas/threads/tstopcut.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_temp"
+path = "picomite:Bas/threads/ttemp.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_tick"
+path = "picomite:Bas/threads/ttick.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_wait"
+path = "picomite:Bas/threads/twait.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_yield"
+path = "picomite:Bas/threads/tyield.bas"
+kind = "golden"
+req = ["THREADS"]
+covers = ["THREAD"]
+
+[[borrowed]]
+name = "t_pack"
+path = "picomite:Bas/threads/tpack.bas"
+kind = "golden"
+builds = ["PC3"]          # sized for the PC3's local-variable slots: "Not enough local variables for a thread" elsewhere
+req = ["THREADS"]
+covers = ["THREAD"]
+
+# The CMM2's own PWM and SERVO test (tests/io): the timers' registers read back with PEEK, so no instrument is needed.
+# It drives PWM 1 (pins 12, 22, 29) and PWM 2 (pins 36, 31), and wants OPTION PICOMITE NONE.
+[[borrowed]]
+name = "c_pwm"
+path = "cmm2:tests/io/pwm.bas"
+kind = "golden"
+dialect = "cmm2"
+req = ["PIN:GP2", "PIN:GP3", "PIN:GP27", "PIN:GP4", "PIN:GP5"]
+covers = ["PWM", "SERVO", "SETPIN-PWM"]

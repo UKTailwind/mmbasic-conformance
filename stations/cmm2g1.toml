@@ -1,0 +1,25 @@
+# The Colour Maximite 2, generation 1: 8 MB of SDRAM, VGA, a WiFi dongle. One firmware binary for every generation.
+# The console is the board's serial console through a CH343 adapter (its serial number 5D34009146), at 115200.
+port = "COM65"
+baud = 115200
+family = "cmm2"
+build = "CMM2"
+device = "Colour Maximite 2"
+dir = "A:/ct"                  # A: is the SD card on a CMM2
+upload = "xmodem"
+
+# Peter, 11 December 2026: every board is for testing and anything on it may be overwritten.
+capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]
+
+# The pins a module may drive (Peter, 12 December 2026: the edge connector's pins as the User Manual has them, the
+# same on every generation). By GP name: MM.INFO(PINNO GPn) gives the pin.
+#   GP0-GP9   pins 8, 10, 12, 22, 36, 31, 7, 13, 15, 24     GP14/15  pins 27, 28 (I2C2)
+#   GP16/17   pins 3, 5 (I2C)                                GP18-20  pins 23, 19, 21 (SPI)
+#   GP26-28   pins 26, 29, 37 (analogue)
+# NEVER in this list:
+#   GP10 (pin 40): the factory-reset pin. Held low at power-up it erases the program and every option.
+#   GP11, GP12, GP21, GP22 (pins 38, 35, 33, 32): SPI2 and the two general pins. A G1 or G2 with the plug-in Wi-Fi
+#   module uses pins 32, 33, 38 and 40 for it; no module opens SPI2.
+# What is wired to each board's connector is not recorded anywhere: take a pin out of the list if something is on it.
+pins = ["GP0", "GP1", "GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP8", "GP9", "GP14", "GP15", "GP16", "GP17",
+        "GP18", "GP19", "GP20", "GP26", "GP27", "GP28"]

@@ -1,0 +1,14 @@
+# The PicoCalc: an RP2350B module with PSRAM, the PICOCALC build (buffered ST7365P panel, 320 x 320, its own keyboard,
+# WiFi, the loader). The console is the board's own USB CDC port.
+port = "COM26"
+baud = 115200
+family = "picomite"
+build = "PICOCALC"
+device = "PicoMitePicoCalc"
+dir = "A:/ct"
+upload = "xmodem"
+
+# Peter, 11 December 2026: "You can always overwrite anything. All my boards are for test purposes." So the saved
+# variables, the flash slots and the library may be overwritten (VARSFREE, FLASHFREE) and a short quiet tone played
+# (AUDIO). Which pins are free is not known yet: the modules that drive pins are not run here.
+capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]

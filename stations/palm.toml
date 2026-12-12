@@ -1,0 +1,14 @@
+# The Palm Pico: an RP2350B with PSRAM and a buffered SSD1963 panel (SSD1963_5_16BUFF, shown as 400 x 240), the
+# PICORP2350 build: the LCD personality, no WiFi, no USB host, no loader. The console is the board's USB CDC port.
+port = "COM66"
+baud = 115200
+family = "picomite"
+build = "PICORP2350"
+device = "PicoMite RP2350B"
+dir = "A:/ct"
+upload = "xmodem"
+
+# Peter, 10 and 11 December 2026: "you can erase anything you want"; "all my boards are for test purposes". So the saved variables, the flash slots
+# and the library may be overwritten (VARSFREE, FLASHFREE), and a short quiet tone played (AUDIO). Nothing yet says
+# which pins are free: the modules that drive pins are not run here.
+capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]

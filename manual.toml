@@ -1,0 +1,17 @@
+# The keywords that cannot be machine-tested on the bench, each group with its reason. The ledger shows them apart
+# from the keywords that simply have no module yet. A keyword belongs here only if no module could assert anything
+# about it from the eight stations: "nobody has written it yet" is not a reason.
+
+[[group]]
+reason = "works a person's screen and keyboard: the editor and file manager have their own on-demand suite (tests/editor in the CMM2 tree); nothing yet on the PicoMite"
+keywords = ["Edit", "Edit File", "FM", "Help"]
+
+[[group]]
+reason = "needs an attached device the bench does not have (a sensor, a controller, a panel, a motor driver)"
+keywords = ["Camera", "Humid", "I2CLCD", "IR", "Keypad", "LCD", "Wii", "Wii Classic", "Wii Nunchuck", "WS2812",
+            "TEMPR START", "TEMPR(", "Distance(", "GPS(", "Stepper", "TMC22xx", "Slew", "Gamepad", "Mouse", "Touch(",
+            "KeyDown(", "OneWire", "Bluetooth"]
+
+[[group]]
+reason = "ends or restarts the session: exercised by the flashing step and the upgrade test, not by a module"
+keywords = ["Update Firmware", "CPU"]

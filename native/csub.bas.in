@@ -1,0 +1,63 @@
+' REQ: CMD:CSUB
+' DIALECT: any
+' COVERS: CSUB END-CSUB
+' Machine code embedded in a program and called like a SUB: the path into the firmware for every build, with or
+' without the loader, and for the CMM2 unaltered. The blocks at the end are built by native/build.py from native/csub/*.c with the firmware
+' tree's own user-tools/armcfgen.py (Cortex-M0+ code, which runs on both chips); this file is generated from
+' csub.bas.in. Each one reaches the firmware only through the CallTable, which it finds by itself.
+Option Explicit
+ct_begin "csub"
+Dim Integer i, n, q, r, total, arr(4) = (1, 2, 3, 4, 5)
+Dim Float a, b, out, sn, at
+Dim String s$
+
+i = 12
+cs_sqr i
+ct_eq_i "an integer argument changed in place", i, 144
+i = -9
+cs_sqr i
+ct_eq_i "a negative integer", i, 81
+
+a = 4 : b = 2.5
+cs_fmath a, b, out
+ct_eq_f "doubles through the CallTable: multiply, add, square root", out, 12, 1e-12
+ct_eq_f "the arguments it did not write are unchanged", a + b, 6.5, 0
+
+i = 100000000000 : n = 7
+cs_lmath i, n, q, r
+ct_eq_i "64-bit divide", q, 14285714285
+ct_eq_i "64-bit remainder", r, 5
+ct_eq_i "64-bit multiply", i, 700000000000
+
+s$ = "hello World 1"
+cs_upper s$
+ct_eq_s "a string changed in place", s$, "HELLO WORLD 1"
+s$ = ""
+cs_upper s$
+ct_eq_s "an empty string", s$, ""
+
+i = 6
+cs_conv i, a
+ct_eq_f "integer to float", a, 6, 0
+ct_eq_i "float to integer", i, 18
+
+n = 5
+cs_array arr(), n, total
+ct_eq_i "an array argument: all of it", total, 15
+n = 3
+cs_array arr(), n, total
+ct_eq_i "an array argument: part of it", total, 6
+
+s$ = "x"
+cs_rodata s$
+ct_eq_s "constant data carried in the block", s$, "from the blob"
+
+a = 1 : b = 1
+cs_trig a, b, sn, at
+ct_eq_f "the firmware's sine", sn, 0.8414709848078965, 1e-9
+ct_eq_f "the firmware's atan2", at, Pi / 4, 1e-9
+
+ct_end
+End
+
+'@CSUBS@

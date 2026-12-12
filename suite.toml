@@ -1,0 +1,8 @@
+# Where the firmware trees and the tools are. borrowed.toml's paths and tools/gen_surface.py read this.
+[roots]
+picomite = "D:/Dropbox/PicoMite/PicoMite"
+cmm2 = "D:/Dropbox/VSCode-STM32/CMM2V1.5"
+
+[tools]
+# CMake's Ninja generator needs ninja; leave this out if ninja is on the PATH.
+ninja = "D:/Dropbox/VSCode-STM32/CMM2V1.5/tools/ninja/ninja.exe"

@@ -1,0 +1,20 @@
+K01 print
+K02 integer equal
+K03 integer not equal
+K04 string concat and equal
+K05 string not equal
+K06 str 42 -7
+K07 float compare
+K08 abs
+K09 sub with a string argument
+K10 function
+K11 colon separates statements
+K12 left
+K13 len
+K14 instr
+K15 error skipped, errno set
+K16 errmsg
+K17 error cleared
+K18 dim in a sub is global
+K19 block if
+K20 end

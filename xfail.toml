@@ -1,0 +1,24 @@
+# The known failures. A listed failure is reported and is not red; a listed test that passes is reported as
+# "fixed: remove from xfail.toml", so that this list cannot rot. `test` is the label of the #CT line.
+#
+# [[xfail]]
+# module = "numfun"
+# test = "sin pi/6"
+# station = "pico"          # or "all" (the default)
+# reason = "the RP2040's sine table: issue 123"
+# date = "2026-12-10"
+
+[[xfail]]
+module = "webclient"
+station = "picow"
+test = "an answer that arrived before READ was called is read"
+reason = "WEB TCP CLIENT READ gives 'No response from server' when the server's data arrived before the command was called: it reads only what arrives while it waits. Put right on the CMM2 on 11 December 2026 (the data is kept for the next READ); the patch has gone to the PicoMite session. This entry goes when the station has a build with it."
+date = "2026-12-11"
+
+[[xfail]]
+module = "webclient"
+station = "picocalc"
+test = "an answer that arrived before READ was called is read"
+reason = "WEB TCP CLIENT READ gives 'No response from server' when the server's data arrived before the command was called: it reads only what arrives while it waits. Put right on the CMM2 on 11 December 2026 (the data is kept for the next READ); the patch has gone to the PicoMite session. This entry goes when the station has a build with it."
+date = "2026-12-11"
+

@@ -1,0 +1,8 @@
+# each run's console log and summary, and the per-station record of what was sent
+results/
+__pycache__/
+# the SDK's by-products; the images themselves (.app, .mod) are kept, so a run needs no toolchain
+native/out/**/*.elf
+native/out/**/*.map
+native/out/**/*.obj
+native/out/**/*.rsp

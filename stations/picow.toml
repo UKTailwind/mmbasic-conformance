@@ -1,0 +1,14 @@
+# The Pico W: an RP2040 with the CYW43 radio, the WEB build (WebMite): no display, 106 KB of heap, 88 KB of program,
+# and an A: drive with about 270 KB free. The console is the board's own USB CDC port.
+port = "COM24"
+baud = 115200
+family = "picomite"
+build = "WEB"
+device = "WebMite"
+dir = "A:/ct"
+upload = "xmodem"
+tidy = true                    # each module's files are removed from the board once it has run: A: is small
+
+# Peter, 11 December 2026: every board is for testing and anything on it may be overwritten. No OPTION AUDIO is set,
+# so no AUDIO; which pins are free is not known yet.
+capabilities = ["VARSFREE", "FLASHFREE"]
