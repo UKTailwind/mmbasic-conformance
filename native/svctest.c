@@ -163,16 +163,29 @@ static void s_time(void) {
 /* ------------------------------------------------------------------------------------------------- memory */
 static void s_memory(void) {
     uint32_t i, n = 1u << 20, bad = 0;
-    uint8_t *m = malloc(n), *p, *q, buf[64];
+    uint8_t *m, *m2, *p, *q, buf[64];
+    /* a CMM2 G1 lends a program only what is free of BASIC's heap (about 3 MB at its prompt): a 2 MB realloc while
+       1 MB is held may then find no room, which is right for it */
+    printf("#CT INFO the program's heap is %lu KB\n", (unsigned long)(cmm2_start->heap_size / 1024));
+    m = malloc(n);
     ok("malloc of 1 MB", m != NULL);
     if(m) {
         for(i = 0; i < n; i++) m[i] = (uint8_t)(i * 7 + (i >> 8));
         for(i = 0; i < n; i++) if(m[i] != (uint8_t)(i * 7 + (i >> 8))) bad++;
         eq("1 MB written and read back", bad, 0);
         ok("the block is inside the heap", m >= (uint8_t *)cmm2_start->heap && m + n <= (uint8_t *)cmm2_start->heap + cmm2_start->heap_size);
-        m = realloc(m, 2 * n);
-        ok("realloc to 2 MB keeps the data", m != NULL && m[12345] == (uint8_t)(12345 * 7 + (12345 >> 8)));
-        free(m);
+        if(cmm2_start->heap_size < 3 * n + 512u * 1024u) {
+            skip("realloc to 2 MB gives a block", "the heap is under 3.5 MB: no room for 1 MB and 2 MB at once");
+            skip("and keeps the data", "not asked: see above");
+        } else {
+            m2 = realloc(m, 2 * n);
+            ok("realloc to 2 MB gives a block", m2 != NULL);
+            if(m2) {
+                ok("and keeps the data", m2[12345] == (uint8_t)(12345 * 7 + (12345 >> 8)) && m2[n - 1] == (uint8_t)((n - 1) * 7 + ((n - 1) >> 8)));
+                m = m2;
+            } else skip("and keeps the data", "realloc gave no block");
+        }
+        free(m);                                       /* (the original block, if realloc gave none) */
     }
     p = cmm2->alloc(1000);
     ok("alloc gives a block of MMBasic's heap", p != NULL);

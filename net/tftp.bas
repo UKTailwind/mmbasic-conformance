@@ -40,6 +40,12 @@ Print "#CT INFO the peer: " + s$
 ct_eq_i "no transfer failed", field%(s$, "failed"), 0
 ct_eq_i "no read asked for straight after a write was refused", field%(s$, "refused"), 0
 ct_true "every file read back is the file written", field%(s$, "rounds") >= 1 And field%(s$, "same") = field%(s$, "rounds")
+' A slow link is shown, not failed: a skip says how many rounds ran and how long the slowest took.
+If field%(s$, "rounds") < ROUNDS Then
+  ct_skip "all" + Str$(ROUNDS) + " rounds run", "only" + Str$(field%(s$, "rounds")) + " in the time: the slowest took" + Str$(field%(s$, "slowest")) + " s, with" + Str$(field%(s$, "resent")) + " packets resent"
+Else
+  ct_ok "all" + Str$(ROUNDS) + " rounds run"
+EndIf
 
 n = -1
 On Error Skip

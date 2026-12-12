@@ -9,12 +9,14 @@ One port, TCP and UDP:
     TFTP ip name size rounds
                      the peer as a TFTP client of the station at ip: rounds times, size bytes written to name and
                      read back at once (no pause after the write's last ACK). Answers one line:
-                     TFTP same=N refused=N failed=N rounds=N resent=N busy=N sum=S err=text
+                     TFTP same=N refused=N failed=N rounds=N resent=N busy=N secs=S slowest=S sum=S err=text
                      rounds: round trips finished (fewer than asked if lost packets used up the time); same: those
                      that came back identical; refused: reads refused when first asked (asked again half a second
                      later); failed: rounds that did not finish; resent: packets sent again or received twice, and
                      busy: times the server was found still in the transfer before (both are the Wi-Fi's lost
-                     packets, made good as a real client makes them good); sum: the sum of the bytes last written;
+                     packets, made good as a real client makes them good); secs: the time all the rounds took,
+                     slowest: the longest round's (a 10 KB round trip takes under a second on a good link);
+                     sum: the sum of the bytes last written;
                      err: the first error's text
     GET /fixture ... an HTTP request: answers the fixture (5000 bytes, byte i = (i * 7 + 3) & 255) and closes
   UDP: every datagram is remembered for UDPLAST and sent back to its sender.
@@ -167,12 +169,13 @@ def tftp_rounds(ip, name, size, rounds, budget=55.0):
     """The TFTP command's answer: see the top of the file. No new round is begun once budget seconds have gone (the
     station waits about 95 s for the answer), so rounds may be fewer than asked when packets were lost."""
     same = refused = failed = done = total = 0
-    err, prev, t0 = "", None, time.time()
+    err, prev, t0, slowest = "", None, time.time(), 0.0
     tftp_stats["resent"] = tftp_stats["busy"] = 0
     for r in range(rounds):
         if time.time() - t0 > budget:
             break
         data = bytes((i * 7 + 3 + r * 31) & 255 for i in range(size))
+        tr = time.time()
         try:
             tftp_put(ip, name, data, prev)
             total = sum(data)
@@ -189,6 +192,7 @@ def tftp_rounds(ip, name, size, rounds, budget=55.0):
                 time.sleep(0.5)
                 back, prev = tftp_get(ip, name)
             done += 1
+            slowest = max(slowest, time.time() - tr)
             if back == data:
                 same += 1
             else:
@@ -201,8 +205,8 @@ def tftp_rounds(ip, name, size, rounds, budget=55.0):
             time.sleep(SERVER_WAIT + 2)         # (the server's timer ends an unfinished transfer)
     if prev:
         prev[0].close()
-    return "TFTP same=%d refused=%d failed=%d rounds=%d resent=%d busy=%d sum=%d err=%s" % (
-        same, refused, failed, done, tftp_stats["resent"], tftp_stats["busy"], total, err)
+    return "TFTP same=%d refused=%d failed=%d rounds=%d resent=%d busy=%d secs=%.1f slowest=%.1f sum=%d err=%s" % (
+        same, refused, failed, done, tftp_stats["resent"], tftp_stats["busy"], time.time() - t0, slowest, total, err)
 
 
 class Tcp(socketserver.StreamRequestHandler):
