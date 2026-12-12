@@ -1,5 +1,6 @@
 # The known failures. A listed failure is reported and is not red; a listed test that passes is reported as
-# "fixed: remove from xfail.toml", so that this list cannot rot. `test` is the label of the #CT line.
+# "fixed on <station>: take it off its entry in xfail.toml", so that this list cannot rot. `test` is the label of the
+# #CT line.
 #
 # [[xfail]]
 # module = "numfun"
@@ -9,15 +10,6 @@
 # date = "2026-12-10"
 #
 # test may be a list of labels too. family = "cmm2" or "picomite" limits an entry to one firmware.
-
-[[xfail]]
-module = "math"
-family = "picomite"
-station = ["picow", "picocalc", "palm", "pc3"]       # (pc34 off: its build has the fix, 12 December 2026)
-test = ["clamp floats, 0 to 1E300 (ReLU)", "clamp integers, -1E300 to 1E300: the limits are the integers' ends",
-        "clamp integers, 0 to 1E300", "clamp floats into integers, 0 to 1E300", "clamp integers into floats, 0 to 1E300"]
-reason = "MATH CLAMP made integers of both limits whatever the arrays, so a limit past the integers' range (1E300, a ReLU's) gave 'Number too large'. The CMM2's fix (nn-math 0f80e7b) is in the PicoMite's core/MATHS.c working tree, not committed on 12 December 2026. A station comes off this list when it has a build with the fix."
-date = "2026-12-12"
 
 [[xfail]]
 module = "webclient"
