@@ -2,6 +2,10 @@
 # The console is the board's serial console, at 115200.
 # Its bridge is a CH340, which has no serial number: the port is found by the hub socket the lead is in.
 usb_location = "1-6.3.1"       # (COM61 on 12 December 2026). Moved to another socket: mmct.py lists the ports
+chip_id = "37001A001251333039343831"   # MM.INFO(ID) of the G3 V1.2 the suite was set up on
+any_board = true                       # Peter, 13 December 2026: the G3s are the same board, so any whose MM.DEVICE$
+                                       # is the device below runs here, its MM.INFO(ID) in the results (also seen on
+                                       # COM61: 4D0035000A51333038383731 and 250023001251333039343831)
 port = "COM61"
 baud = 115200
 family = "cmm2"

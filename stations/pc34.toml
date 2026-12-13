@@ -1,8 +1,8 @@
 # The PC3 version 3.4 (12 December 2026): RP2350B, PSRAM, HDMI, USB host, WiFi (its clock on GP26), the loader,
-# the SD card in its 4-bit mode on GP28-GP33. The console is the board's UART bridge, a CH343 (serial 5CFA009418).
-usb_serial = "5CFA009418"      # its CH343, soldered to the board: the port is found by this
-chip_id = "E5DB93C07DF"        # MM.INFO(ID): checked once connected, so another board behind it is refused
-port = "COM6"                  # (the PC3 3.4 that replaced the COM59 board, 12 December 2026)
+# the SD card in its 4-bit mode on GP28-GP33. The console is the board's UART bridge, a CH343 (serial 5CFA009419).
+usb_serial = "5CFA009419"      # its CH343, soldered to the board: the port is found by this
+chip_id = "6F88B83159B"        # MM.INFO(ID): checked once connected, so another board behind it is refused
+port = "COM7"                  # (a new PC3 3.4 in place of the first, chip E5DB93C07DF, 12 December 2026)
 baud = 115200
 family = "picomite"            # picomite or cmm2: a module's DIALECT is compared with this
 build = "PC3"                  # the COMPILE name of the firmware the station runs

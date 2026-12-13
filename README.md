@@ -101,9 +101,10 @@ any other program once for each family. A CMM2 has no LOAD for a program: to hav
 A feature only some builds have gets a capability from `probe.bas`, for a module's REQ. `MATHNN` is the MATH commands
 for neural networks (SIGMOID, TANH, SOFTMAX, V_OUTER, CONV2D, POOL), in both firmwares from December 2026:
 `core/nnmath.bas` and `core/nnbase1.bas` need it, so an older build has them n/a. `native/nn.bas` is the CMM2's NN
-command (REQ CMD:NN, DIALECT cmm2), on its branch nn-math: until that is merged the runner does not send
-its files, so nn.mod, the models and the pictures must already be in A:/nn on the card, or it skips and names what is
-missing.
+command (REQ CMD:NN, DIALECT cmm2), on its branch nn-math; `native/usernn.bas` is the same module, nn.mod, as a
+PicoMite USER module (arrays only: the PicoMite refuses RUN SCREEN and RUN PICTURE). The runner does not send their
+files (about a megabyte, built by each tree's apps/nn/make.py --ref): nn.mod, the models and the pictures must
+already be on the card, in A:/nn on a CMM2 and B:/nn on a PicoMite, or the module skips and names what is missing.
 
 A CMM2's pins (Peter, 12 December 2026): a profile may list GP0-GP9, GP14-GP20 and GP26-GP28. Never pin 40 (GP10: the
 factory-reset pin), never the plug-in Wi-Fi module's pins (32, 33, 38 and 40: GP22, GP21, GP11, GP10), never SPI2, and
@@ -138,7 +139,11 @@ runner finds the port from Windows' list, opening none; if the board is not ther
 their serial numbers and sockets. It never tries a port by typing into it: another session's board may be on it.
 `port` is used only when the profile names no USB identity, and `--port COMx` overrides everything. `chip_id`, if
 given, is checked against MM.INFO(ID) once connected (a PicoMite gives 11 hex digits, a CMM2 24), so that another
-board behind the same bridge is refused; a profile without one is told the board's ID.
+board behind the same bridge is refused; a profile without one is told the board's ID. `any_board = true` lets any
+board of the profile's `device` run there with a note instead (a CMM2's MM.DEVICE$ is the board's kind; a PicoMite's
+names only the firmware build, so not for those): cmm2g3 has it, as the G3s are the same board. Every run's
+MM.INFO(ID) is in its SUMMARY.md, and the record of files sent (`results/<station>_sent.json`) belongs to one board:
+another board, or a record without the board's ID, has every file sent again.
 
 It changes no option. It sends the modules to the profile's `dir` (A:/ct) by XMODEM and RUNs them from there, with
 the current directory set to that folder before every module and put back at the end. RUN "file" replaces the program in memory: when

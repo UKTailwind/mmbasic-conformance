@@ -778,12 +778,19 @@ def open_board(st, name="the station"):
 def check_chip(b, st, name):
     """MM.INFO(ID), the chip's own number, against the profile's chip_id: a board swapped behind the same bridge (as
     the PC3 behind COM59 was on 12 December 2026) is refused. A PicoMite gives the first 11 hex digits of its ID (its
-    USB serial number has all 16), a CMM2 24: one must begin the other. Returns the board's ID ("" if it has none)."""
+    USB serial number has all 16), a CMM2 24: one must begin the other. Returns the board's ID ("" if it has none).
+    A profile with any_board = true takes any board its device names, as a CMM2's MM.DEVICE$ is the board's kind (the
+    Colour Maximite 2 G3s are the same board: Peter, 13 December 2026): one that is not chip_id's runs, with a note,
+    and its ID is in the results. A PicoMite's MM.DEVICE$ names the firmware build, not the board, so not there."""
     got = b.cmd("PRINT MM.INFO(ID)").strip().upper()
     if not re.fullmatch(r"[0-9A-F]{8,32}", got):
         got = ""
     want = str(st.get("chip_id") or "").strip().upper()
     if want and not (got and (got.startswith(want) or want.startswith(got))):
+        if st.get("any_board") and st.get("device"):
+            print("  note: this board's MM.INFO(ID) is %s, not the profile's %s: another %s, run here as any_board "
+                  "allows" % (got or "(none)", want, st["device"]))
+            return got
         raise IOError("%s: the profile's chip_id is %s and this board's MM.INFO(ID) is %s: another board on the same "
                       "port?" % (name, want, got or "(none)"))
     if not want and got:
@@ -853,6 +860,12 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
         if want and want.lower() not in res["device"].lower():
             raise IOError("%s: the profile expects %r, the board says %r" % (station, want, res["device"]))
         res["chip_id"] = check_chip(b, st, station)
+        if res["chip_id"] and SENT.get("_chip") != res["chip_id"]:   # the record is another board's card (or older
+            if SENT:                                                 # than the board's ID in it): send everything
+                print("  note: the record of files sent is not this board's: every file is sent again")
+            SENT.clear()
+        if res["chip_id"]:
+            SENT["_chip"] = res["chip_id"]
         if "--no-restart" not in sys.argv:             # every run from the same state: the board as a reset leaves it
             if not b.restart():
                 raise IOError("%s: no prompt after CPU RESTART" % station)
@@ -1115,8 +1128,9 @@ def finish(res, red, outdir, log, t_start):
                      "failed": tot("failed"), "xfailed": tot("xfailed"), "skipped": tot("skipped")}
     json.dump(res, open(os.path.join(outdir, "result.json"), "w"), indent=1)
     with open(os.path.join(outdir, "SUMMARY.md"), "w", encoding="utf-8") as f:
-        f.write("# %s: %s\n\n%s, MM.VER %s. %s. %.0f s.\n\n" % (
-            res["station"], "GREEN" if not red else "RED", res.get("device", "?"), res.get("version", "?"), res["started"], res["seconds"]))
+        f.write("# %s: %s\n\n%s, MM.VER %s%s. %s. %.0f s.\n\n" % (
+            res["station"], "GREEN" if not red else "RED", res.get("device", "?"), res.get("version", "?"),
+            ", MM.INFO(ID) %s" % res["chip_id"] if res.get("chip_id") else "", res["started"], res["seconds"]))
         f.write("| module | tier | class | ok | fail | xfail | skip | secs | note |\n|---|---|---|---|---|---|---|---|---|\n")
         for m in ms:
             f.write("| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n" % (
