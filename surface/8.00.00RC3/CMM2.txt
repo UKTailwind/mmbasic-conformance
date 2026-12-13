@@ -178,6 +178,7 @@ WEB
 User
 Bluetooth
 Thread
+NN
 
 [tokens, in table order]
 Not

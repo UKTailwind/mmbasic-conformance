@@ -182,6 +182,7 @@
   "User",
   "Bluetooth",
   "Thread",
+  "NN",
   ""
  ],
  "tokens": [
@@ -432,6 +433,7 @@
   "Mouse",
   "New",
   "Next",
+  "NN",
   "On",
   "OneWire",
   "Open",
