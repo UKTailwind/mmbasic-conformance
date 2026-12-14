@@ -19,11 +19,13 @@ SetPin p, ARAW
 r = Pin(p)
 ct_true "a raw analogue input reads between 0 and 4095 (65535 on a CMM2)", r >= 0 And r <= top
 SetPin p, OFF
+' PIN(TEMP): the chip's own sensor, on a CMM2 too (the H743's, by its factory calibration), where its name is in
+' quotes, PIN("TEMP") (Peter, 14 Dec 2026); the PicoMite's is a keyword
 If ct_family$ = "cmm2" Then
-  ct_skip "pin(temp)", "a CMM2 has no PIN(TEMP)"
+  v = Pin("TEMP")
 Else
   v = Pin(TEMP)
-  ct_true "pin(temp) is a temperature a board could be at (-10 to 90)", v > -10 And v < 90
 EndIf
+ct_true "pin(temp) is a temperature a board could be at (-10 to 90)", v > -10 And v < 90
 ct_end
 End

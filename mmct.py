@@ -25,8 +25,8 @@ BEGIN with no END is a crash or a hang and fails the module, as does an MMBasic 
 xfail.toml lists the known failures: a listed failure is reported and is not red; a listed test that passes is
 reported as fixed. The exit status is 0 only when nothing is red.
 
-The runner changes no option on the station. It saves the program in memory to <dir>/_saved.bas before the first
-module (RUN "file" replaces the program in memory) and says so.
+The runner changes no option on the station. RUN "file" replaces the program in memory, which a test station does
+not need kept: the program that was there is noted in result.json (program_before), not saved or put back.
 """
 import hashlib, json, os, re, sys, time, tomllib
 
@@ -882,22 +882,10 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
         log.write(mk + "\n")                           # an error here is "it is already there", if it is there
         if b.cmd('PRINT MM.INFO(EXISTS DIR "%s")' % top).strip() in ("", "0"):
             raise IOError("%s: the test folder %s cannot be made: %s" % (station, top, mk.strip()[:120] or "(no message)"))
-        # RUN "file" replaces the program in memory. Keep what is there, unless it is one of ours (a module left by
-        # an earlier run, or the copy this runner put back): saving that would overwrite the copy worth having.
-        current = b.cmd("PRINT MM.INFO(CURRENT)").strip()
-        res["program_before"] = current
-        restore = False
-        if current.lower() == (top + "/_saved.bas").lower():
-            restore = True                             # the copy an earlier run put back: still the one to put back
-            print("  the program in memory is the copy kept in %s/_saved.bas: it is put back at the end" % top)
-        elif current.lower().startswith(top.lower() + "/"):
-            print("  the program in memory is the suite's own (%s): nothing to keep" % current)
-        else:
-            saved = b.cmd('SAVE "%s/_saved.bas"' % top, 30)
-            log.write("--- SAVE (%s)\n%s\n" % (current, saved))
-            restore = "rror" not in saved
-            print("  the program in memory (%s) %s" % (current, "is kept in %s/_saved.bas and is put back at the end" % top
-                                                       if restore else "could not be saved: " + saved.strip()[:80]))
+        # RUN "file" replaces the program in memory. A test station keeps no program there that needs putting back
+        # (Peter, 14 December 2026: the save and the LOAD at the end went; a CMM2 has no LOAD, which was "Syntax" at
+        # the end of each run), so what was in memory is only noted in the results.
+        res["program_before"] = b.cmd("PRINT MM.INFO(CURRENT)").strip()
 
         caps, info, surface = capabilities(b, st, log)
         caps.add(st["family"].upper())
@@ -913,8 +901,6 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
             print("  KERNEL FAILED: the station's run stops here. Got:\n    " + "\n    ".join(kgot or [out[-300:]]))
             res["kernel"] = "FAIL"
             red.append("kernel")
-            if restore and b.attention():
-                log.write("--- LOAD\n%s\n" % b.cmd('LOAD "%s/_saved.bas"' % top, 30))
             return finish(res, red, outdir, log, t_start)
         res["kernel"] = "ok"
         print("  kernel ok")
@@ -1110,8 +1096,6 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
                 print("  the station did not answer and was reset (%s): the run goes on" % st["reset"][0])
         if b.attention():
             b.cmd('CHDIR "%s"' % home)
-            if restore:                                # the program that was in memory, back where it was
-                log.write("--- LOAD\n%s\n" % b.cmd('LOAD "%s/_saved.bas"' % top, 30))
         return finish(res, red, outdir, log, t_start)
     finally:
         json.dump(SENT, open(cache, "w"))
@@ -1189,10 +1173,8 @@ def command(a, opt):
                 print("%s does not answer on %s" % (a[1], b.port))
                 return 1
             check_chip(b, st, a[1])
-            cur = b.cmd("PRINT MM.INFO(CURRENT)").strip()
-            b.cmd('MKDIR "%s"' % st["dir"])
-            if not cur.lower().startswith(st["dir"].lower() + "/"):
-                b.cmd('SAVE "%s/_saved.bas"' % st["dir"], 30)
+            b.cmd('MKDIR "%s"' % st["dir"])            # (no program saved or put back: as run's)
+
             b.xmodem_send(st["dir"] + "/_card.bas", read_text(os.path.join(HERE, "human", "testcard.bas")).replace("\n", "\r\n").encode("latin-1"))
             tone = "tone " if "AUDIO" in [c.upper() for c in st.get("capabilities", [])] else ""
             print("%s: the test card is on its screen%s. Press a key on its keyboard (within %s s)." % (a[1], " and a tone plays" if tone else "", wait))
@@ -1201,8 +1183,6 @@ def command(a, opt):
             key = re.search(r"#CT KEY (\w+)", out)
             print("%s: picture %s; tone %s; key %s" % (a[1], "shown (" + re.search(r"#CT CARD (\S+)", out).group(1) + ")" if "#CT CARD" in out else "NOT shown: " + out.strip()[-120:],
                                                       "played" if "#CT TONE" in out else "not played", "seen (code %s)" % key.group(1) if key and key.group(1) != "none" else "not seen"))
-            if not cur.lower().startswith(st["dir"].lower() + "/") or cur.lower().endswith("/_saved.bas"):
-                b.cmd('LOAD "%s/_saved.bas"' % st["dir"], 30)      # the program that was in memory, back
             return 0 if ok and "#CT CARD" in out else 1
         finally:
             b.close()

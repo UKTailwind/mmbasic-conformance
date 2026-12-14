@@ -146,8 +146,9 @@ MM.INFO(ID) is in its SUMMARY.md, and the record of files sent (`results/<statio
 another board, or a record without the board's ID, has every file sent again.
 
 It changes no option. It sends the modules to the profile's `dir` (A:/ct) by XMODEM and RUNs them from there, with
-the current directory set to that folder before every module and put back at the end. RUN "file" replaces the program in memory: when
-that program is not one of the suite's, the runner saves it to `<dir>/_saved.bas` first and loads it back at the end.
+the current directory set to that folder before every module and put back at the end. RUN "file" replaces the program in memory,
+which a test station does not need kept (Peter, 14 December 2026): the runner notes it in result.json
+(`program_before`) and neither saves it nor puts it back. (It used to, with LOAD, which a CMM2 does not have.)
 
 ## A station that stops answering
 

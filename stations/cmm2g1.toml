@@ -2,6 +2,9 @@
 # The console is the board's serial console through a CH343 adapter (its serial number 5D34009146), at 115200.
 usb_serial = "5D34009146"      # the port is found by this (find_port in mmct.py); port only if it is not there
 chip_id = "420025001851383033323631"   # MM.INFO(ID), the STM32's 96-bit ID: another board on that adapter is refused
+any_board = true                       # Peter, 14 December 2026: a G1 is a G1, as the G3s are; any board whose
+                                       # MM.DEVICE$ is the device below runs here, its ID in the results (also seen:
+                                       # 340044000F51383033323631 on a CH343 5D34009143, COM64, 14 December)
 port = "COM65"
 baud = 115200
 family = "cmm2"
