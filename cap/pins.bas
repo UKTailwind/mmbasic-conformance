@@ -6,7 +6,7 @@
 ' are pins 8, 10, 12 and 22 of its connector.
 Option Explicit
 ct_begin "pins"
-Dim Integer i, n, linked, hits
+Dim Integer i, n, linked, hits, a, b
 Dim Float w
 
 ' --- a digital output reads back what it was set to
@@ -33,12 +33,29 @@ Pin(GP2) = 1
 ct_err "an input cannot be set", ""
 SetPin GP2, OFF
 
-' --- PORT
+' --- is GP0 joined to GP1? Asked before PORT, which must then never set the two against each other through the
+' wire (14 Dec 2026: with the link, &B1010 read back 11, and two outputs were fighting)
+SetPin GP0, DOUT
+SetPin GP1, DIN, PULLUP
+Pin(GP0) = 0
+Pause 2
+linked = (Pin(GP1) = 0)
+Pin(GP0) = 1
+Pause 2
+linked = linked And (Pin(GP1) = 1)
+SetPin GP1, OFF
+
+' --- PORT: every bit set both ways; with GP0 joined to GP1 the two are always set alike
+If linked Then
+  a = &B0011 : b = &B1100
+Else
+  a = &B1010 : b = &B0101
+EndIf
 SetPin GP0, DOUT : SetPin GP1, DOUT : SetPin GP2, DOUT : SetPin GP3, DOUT
-Port(GP0, 4) = &B1010
-ct_eq_i "port sets four pins: the bits", Pin(GP0) + Pin(GP1) * 2 + Pin(GP2) * 4 + Pin(GP3) * 8, 10
-Port(GP0, 4) = &B0101
-ct_eq_i "port sets four pins: the other bits", Pin(GP0) + Pin(GP1) * 2 + Pin(GP2) * 4 + Pin(GP3) * 8, 5
+Port(GP0, 4) = a
+ct_eq_i "port sets four pins: the bits", Pin(GP0) + Pin(GP1) * 2 + Pin(GP2) * 4 + Pin(GP3) * 8, a
+Port(GP0, 4) = b
+ct_eq_i "port sets four pins: the other bits", Pin(GP0) + Pin(GP1) * 2 + Pin(GP2) * 4 + Pin(GP3) * 8, b
 Port(GP0, 2, GP2, 2) = &B1100
 ct_eq_i "port with two groups", Pin(GP0) + Pin(GP1) * 2 + Pin(GP2) * 4 + Pin(GP3) * 8, 12
 ct_eq_i "the port function reads outputs back", Port(GP0, 4), 12

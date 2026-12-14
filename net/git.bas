@@ -18,12 +18,11 @@ d$ = ct_dir$ + "/gitclone"
 home$ = Cwd$
 token = MM.Info(EXISTS FILE "A:/git/token")
 
-' the clock: GitHub's certificate is checked against it
-If Val(Right$(Date$, 4)) < 2026 Then
-  On Error Skip
-  WEB NTP
-  On Error Clear
-EndIf
+' the clock: GitHub's certificate is checked against its dates, so it is set first (a G2 at 5 March 2026 was refused,
+' 14 Dec 2026)
+On Error Skip
+WEB NTP
+On Error Clear
 git_clear
 
 ' a clone of a public repository
@@ -31,6 +30,10 @@ On Error Skip
 GIT CLONE "octocat/Spoon-Knife", , d$
 git_net "GIT CLONE of a public repository"
 ct_noerr "GIT CLONE of a public repository"
+If Not MM.Info(EXISTS DIR d$) Then                ' (nothing else can be checked without it)
+  ct_end
+  End
+EndIf
 ct_true "the files are on the card", MM.Info(EXISTS FILE d$ + "/README.md") And MM.Info(EXISTS FILE d$ + "/index.html") And MM.Info(EXISTS FILE d$ + "/styles.css")
 ct_true "and the folder's record, .cmm2git", MM.Info(EXISTS FILE d$ + "/.cmm2git")
 Chdir d$
