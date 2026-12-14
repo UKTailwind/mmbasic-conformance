@@ -179,6 +179,7 @@ User
 Bluetooth
 Thread
 NN
+GIT
 
 [tokens, in table order]
 Not

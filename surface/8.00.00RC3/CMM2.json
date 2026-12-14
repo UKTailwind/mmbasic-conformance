@@ -183,6 +183,7 @@
   "Bluetooth",
   "Thread",
   "NN",
+  "GIT",
   ""
  ],
  "tokens": [
@@ -394,6 +395,7 @@
   "Framebuffer",
   "Function",
   "Gamepad",
+  "GIT",
   "GoSub",
   "GoTo",
   "GUI",
