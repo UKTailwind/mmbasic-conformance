@@ -878,10 +878,17 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
             sd = b.cmd("PRINT MM.INFO(SDCARD)").strip()
             if sd.lower().startswith("not present"):
                 raise IOError("%s: no SD card (MM.INFO(SDCARD) says %r): A:, the test folder's drive, is the card" % (station, sd))
+        # a test folder on another drive than A: (an SD card's B:/ct, 19 December 2026): MKDIR and CHDIR work only on
+        # the current drive ("Only valid on current drive"), so the drive is changed first, before each CHDIR too
+        other_drive = len(top) > 1 and top[1] == ":" and top[0].upper() != "A"
+        if other_drive:
+            log.write(b.cmd('DRIVE "%s:"' % top[0].upper()) + "\n")
         mk = b.cmd('MKDIR "%s"' % top)
         log.write(mk + "\n")                           # an error here is "it is already there", if it is there
         if b.cmd('PRINT MM.INFO(EXISTS DIR "%s")' % top).strip() in ("", "0"):
             raise IOError("%s: the test folder %s cannot be made: %s" % (station, top, mk.strip()[:120] or "(no message)"))
+        if other_drive:
+            b.cmd('DRIVE "A:"')                        # (home, read below, is where a restart leaves the board)
         # RUN "file" replaces the program in memory. A test station keeps no program there that needs putting back
         # (Peter, 14 December 2026: the save and the LOAD at the end went; a CMM2 has no LOAD, which was "Syntax" at
         # the end of each run), so what was in memory is only noted in the results.
@@ -1005,6 +1012,8 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
             try:
                 # the test folder, before every module: the modules open their files by name, and a firmware that
                 # crashed and restarted itself during the module before (the run going on from its prompt) is in A:/
+                if other_drive:
+                    b.cmd('DRIVE "%s:"' % top[0].upper())
                 cd = b.cmd('CHDIR "%s"' % top)
                 if cd.strip():
                     log.write("--- CHDIR %s\n%s\n" % (top, cd))
@@ -1095,6 +1104,8 @@ def run(station, only=None, tiers=TIERS, keep=False, skip=(), build=None):
                     break
                 print("  the station did not answer and was reset (%s): the run goes on" % st["reset"][0])
         if b.attention():
+            if other_drive:
+                b.cmd('DRIVE "%s:"' % (home[0].upper() if len(home) > 1 and home[1] == ":" else "A"))
             b.cmd('CHDIR "%s"' % home)
         return finish(res, red, outdir, log, t_start)
     finally:

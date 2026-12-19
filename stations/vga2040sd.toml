@@ -1,0 +1,21 @@
+# The RP2040 PicoMiteVGA of vga2040.toml with its test folder on the SD card (B:/ct), so that every module is sent
+# to the card, RUN from it and keeps its files there. A PicoMiteVGA on an RP2040 (19 December 2026): the VGA build, configured by OPTION RESET VGA DESIGN 2: PIO VGA at
+# 640x480 (252 MHz), the SD card on GP13,GP10,GP11,GP12, PWM audio on GP6,GP7, I2C on GP14,GP15, OPTION RTC AUTO
+# ENABLE. A: has about 550 KB free. The console is the board's own USB CDC port, found by its serial number. Flashed
+# by the boot drive; there is no debug probe, so a module that hangs stops the run.
+usb_serial = "E66118C4E323A123"   # its own USB serial number, its chip's unique ID
+port = "COM15"                    # (on 19 December 2026)
+baud = 115200
+family = "picomite"
+build = "VGA"
+device = "PicoMiteVGA"
+dir = "B:/ct"                  # the SD card
+upload = "xmodem"
+tidy = false
+
+# Peter's test boards: anything on them may be overwritten. AUDIO: OPTION AUDIO is set (Peter, 19 December 2026: "a
+# conformance test on it including audio and sdcard").
+capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]
+
+# No pins named for this board yet, so the pin modules are left out.
+pins = []
