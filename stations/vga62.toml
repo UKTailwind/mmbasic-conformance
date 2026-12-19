@@ -1,5 +1,6 @@
-# A PicoMiteVGA on an RP2350A (12 December 2026): the VGARP2350 build, PIO VGA at 640x480 and 504 MHz, a 4 MB flash
-# (so a small A: drive), no SD card, no PSRAM. The console is the board's own USB CDC port. Flashed by UPDATE FIRMWARE
+# A PicoMiteVGA on an RP2350A (12 December 2026): the VGARP2350 build, PIO VGA at 640x480, a 4 MB flash (so a small
+# A: drive), no PSRAM. Since then (seen 19 December 2026) it has OPTION SDCARD GP13,GP10,GP11,GP12, OPTION AUDIO
+# GP6,GP7 (PWM channel 3), OPTION PLATFORM VGA Design 2 and 252 MHz. The console is the board's own USB CDC port. Flashed by UPDATE FIRMWARE
 # and the boot drive; there is no debug probe, so a module that hangs stops the run.
 usb_serial = "E2357D4FC20EE43F"   # its own USB serial number, its chip's unique ID: the port is found by it (no
                                   # chip_id needed: no other board can be behind this one's own USB port)
@@ -12,8 +13,9 @@ dir = "A:/ct"
 upload = "xmodem"
 tidy = true                    # each module's files are removed from the board once it has run: A: is small
 
-# Peter, 11 December 2026: every board is for testing and anything on it may be overwritten. No OPTION AUDIO is set.
-capabilities = ["VARSFREE", "FLASHFREE"]
+# Peter, 11 December 2026: every board is for testing and anything on it may be overwritten. AUDIO: OPTION AUDIO is set
+# (Peter, 19 December 2026: "Add AUDIO").
+capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]
 
 # Nothing is connected to these (Peter removed the GP0-GP1 and GP4-GP5 wire loopbacks on 12 December 2026: the
 # GP0-GP1 wire joined PWM slice 0's A and B, and pwm's channel-B checks failed).
