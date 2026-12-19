@@ -1,0 +1,22 @@
+# A WebMite RP2350B (19 December 2026): the WEBRP2350 build, the CYW43 radio, no PSRAM, no display, no SD card (only
+# the A: drive, 12 MB, about 9.7 MB free), 306 KB of heap. The console is the board's own USB CDC port, found by its
+# serial number.
+usb_serial = "34E6C028FA17500D"
+chip_id = "34E6C028FA1"        # MM.INFO(ID): checked once connected, so another board behind it is refused
+port = "COM13"                 # (on 19 December 2026)
+baud = 115200
+family = "picomite"
+build = "WEBRP2350"
+device = "WebMite"
+dir = "A:/ct"
+upload = "xmodem"
+
+# Peter's test boards: anything on them may be overwritten. No OPTION AUDIO is set, so no AUDIO.
+capabilities = ["VARSFREE", "FLASHFREE"]
+
+# The pins a module may drive (Peter, 19 December 2026: "pins gp0 and gp1 linked, you can use the same pins as the
+# pc2"), GP0 and GP1 linked by a jumper, which the modules find themselves.
+pins = ["GP0", "GP1", "GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP33", "GP34", "GP35", "GP36", "GP37", "GP38",
+        "GP39", "GP40", "GP41", "GP42", "GP43", "GP44", "GP45", "GP46"]
+
+# No debug probe: a hung board needs Peter to reset it.
