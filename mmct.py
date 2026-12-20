@@ -670,11 +670,66 @@ Print "#FIX " + Str$(MM.Info(FILESIZE dst$))
 """
 
 
+def tftp_put(host, name, data):
+    """data sent to the station's own TFTP server as name (a whole path, A:/ct/x.bas), at its exact length."""
+    import socket, struct
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(1.5)
+    try:
+        to, pkt = (host, 69), struct.pack(">H", 2) + name.encode("latin-1") + b"\0octet\0"
+        block, last = 0, len(data) // 512 + 1
+        while block <= last:
+            for _ in range(8):
+                s.sendto(pkt, to)
+                try:
+                    while True:
+                        r, peer = s.recvfrom(1024)
+                        op, n = struct.unpack(">HH", r[:4])
+                        if op == 5:
+                            raise IOError("TFTP refused %s: %s" % (name, r[4:].decode("latin-1").strip("\0")))
+                        if op == 4 and n == block & 0xFFFF:
+                            break
+                    to = peer
+                    break
+                except socket.timeout:
+                    continue
+            else:
+                raise IOError("TFTP: no answer for %s at block %d of %d" % (name, block, last))
+            block += 1
+            pkt = struct.pack(">HH", 3, block & 0xFFFF) + data[(block - 1) * 512:block * 512]
+    finally:
+        s.close()
+
+
+def send_tftp(b, st, path, data):
+    """send()'s way for a profile with upload = "tftp" (Peter, 20 December 2026, after XMODEM lost step with a CMM2
+    G2: "do the load again using zmodem or tftp"). Every file, every run: no record is trusted, as a card moved from
+    another board holds another board's copies. The server's lines on the console are read before going on, and the
+    size on the card is checked."""
+    if not st.get("_ip"):
+        ip = b.cmd('PRINT MM.INFO$(IP ADDRESS)').strip().split()[-1:] or ["0.0.0.0"]
+        if not re.match(r"^\d+\.\d+\.\d+\.\d+$", ip[0]) or ip[0] == "0.0.0.0":
+            raise IOError("upload = \"tftp\", but the station has no network address (%s)" % ip[0])
+        st["_ip"] = ip[0]
+    tftp_put(st["_ip"], path, data)
+    said, t0 = "", time.time()
+    while "transfer complete" not in said and "TFTP error" not in said.replace("Error", "error") and time.time() - t0 < 5:
+        said += b.drain(0.2)
+    if "TFTP error" in said.replace("Error", "error"):
+        raise IOError("TFTP of %s: %s" % (path, " ".join(said.split())[-120:]))
+    got = b.cmd('PRINT MM.INFO(FILESIZE "%s")' % path).strip()
+    if got.split()[-1:] != [str(len(data))]:
+        raise IOError("%s arrived as %s bytes, not %d" % (path, got, len(data)))
+    return len(data)
+
+
 def send(b, st, devname, text, binary=None):
     """A file put in the station's test folder, unless the copy there is the one sent before (same content here,
     same size there). text is sent with CR LF line ends; binary (bytes) at its exact length."""
     data = binary if binary is not None else text.replace("\n", "\r\n").encode("latin-1")
     path = devname if ":" in devname else "%s/%s" % (st["dir"], devname)
+    if st.get("upload") == "tftp":
+        return send_tftp(b, st, path, data)
     sha = hashlib.sha1(data).hexdigest()
     there = len(data) if binary is not None else -(-len(data) // 128) * 128
     if SENT.get(devname) == [sha, there]:

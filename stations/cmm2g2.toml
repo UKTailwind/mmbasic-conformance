@@ -1,18 +1,22 @@
 # The Colour Maximite 2, generation 2, with the plug-in Wi-Fi module. One firmware binary for every generation.
-# The console is the board's serial console, at 460800. (Profile written 12 December 2026 from the CMM2 session's
+# The console is the board's serial console, at 115200 (460800 on the G2 of 12 December). (Profile written 12 December 2026 from the CMM2 session's
 # word; the suite had not been run on this board when it was written.)
 # Its bridge is a CH340, which has no serial number: the port is found by the hub socket the lead is in.
-usb_location = "1-6.1.4.1.4"   # (COM63 on 12 December 2026). Moved to another socket: mmct.py lists the ports
+usb_location = "1-6.1.4.1.2"   # (COM59 on 20 December 2026; 1-6.1.4.1.4, COM63, on 12 December, now holds the G2's
+                               # ST-Link's own port). Moved to another socket: mmct.py lists the ports
 chip_id = "240033000951333130333134"   # MM.INFO(ID), the STM32's 96-bit ID: another board in that socket is refused
 any_board = true                       # Peter, 18 December 2026: the G2 that replaced the G1 (COM58, 460800, a Pico W
-                                       # USB Wi-Fi adapter and no module), MM.INFO(ID) 37004B000A51303132383436, runs here
-port = "COM63"
-baud = 460800
+                                       # USB Wi-Fi adapter and no module), MM.INFO(ID) 37004B000A51303132383436, runs here.
+                                       # On 20 December it is on COM59 at 115200, with a Pico 2 W adapter, a UB500 dongle
+                                       # and the SWL-BT speaker (OPTION AUDIO BLUETOOTH 60)
+port = "COM59"
+baud = 115200
 family = "cmm2"
 build = "CMM2"
 device = "Colour Maximite 2 G2"
 dir = "A:/ct"                  # A: is the SD card on a CMM2
-upload = "xmodem"
+upload = "tftp"                # the board's TFTP server, every file each run (Peter, 20 December 2026: XMODEM lost
+                               # step with this board): it needs the board on the network; "xmodem" is the default
 
 # Peter, 11 December 2026: every board is for testing and anything on it may be overwritten.
 capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]
