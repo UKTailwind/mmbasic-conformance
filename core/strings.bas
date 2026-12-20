@@ -52,6 +52,18 @@ ct_eq_s "field two delimiters", Field$("a;b,c", 2, ",;"), "b"
 ct_eq_s "field empty field", Field$("a,,c", 2, ","), ""
 q$ = "foo,'boo,zoo',doo"
 ct_eq_s "field quoted", Field$(q$, 3, ",", "'"), "doo"
+ct_eq_s "field quotes kept", Field$("foo, 'boo, zoo', doo", 2, ",", "'"), "'boo, zoo'"
+s$ = "a,'xyz"
+s$ = "a,'"
+ct_eq_s "field quote at the end", Field$(s$, 2, ",", "'"), "'"
+' a space among the delimiters splits words (PicoMite de4e7d4, CMM2 d1b91e6)
+ct_eq_s "field space", Field$("one two three", 2, " "), "two"
+ct_eq_s "field spaces run", Field$("MOVE   3  4", 3, " "), "4"
+ct_eq_s "field spaces past the end", Field$("MOVE   3  4", 4, " "), ""
+ct_eq_s "field space at the start", Field$(" a b", 2, " "), "b"
+ct_eq_s "field comma or space", Field$("a, b c", 3, ", "), "c"
+ct_eq_s "field comma space comma", Field$("a ,, b", 3, ", "), "b"
+ct_eq_s "field space quoted", Field$("say 'hello  world' now", 2, " ", "'"), "'hello  world'"
 
 ' --- TRIM$
 ct_eq_s "trim default is left", Trim$("  ab  "), "ab  "

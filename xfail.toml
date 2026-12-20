@@ -25,3 +25,10 @@ test = "an answer that arrived before READ was called is read"
 reason = "WEB TCP CLIENT READ gives 'No response from server' when the server's data arrived before the command was called: it reads only what arrives while it waits. Put right on the CMM2 on 11 December 2026 (the data is kept for the next READ); the patch has gone to the PicoMite session. This entry goes when the station has a build with it."
 date = "2026-12-11"
 
+
+[[xfail]]
+module = "strings"
+station = ["cmm2g1", "cmm2g3", "palm", "pc2", "pc3", "pc34", "picocalc", "picow", "vga2040", "vga2040sd", "vga62", "web2350b"]
+test = ["field quote at the end", "field spaces run", "field spaces past the end", "field space at the start", "field comma or space", "field comma space comma"]
+reason = "FIELD$ with a space among its delimiters gave a field twice when words were more than one space apart or one came first, and an opening quote as the string's last character added the byte after the string. Fixed in PicoMite de4e7d4 and CMM2 d1b91e6 (20 December 2026), after V8.00.00RC7: take a station off when its firmware has the fix (the CMM2 G2 already runs d1b91e6)."
+date = "2026-12-20"
