@@ -16,7 +16,10 @@ Dim Float t
 Dim String D$ = "B:/nn/models/", m$, pic$, last$, missing$
 
 ' --- the files, a name at a time
-nn_need "B:/nn/nn.mod"
+' (a card shared with a CMM2 has that machine's module as nn.mod, and the PicoMite's beside it as nn_picomite.mod)
+Dim String u$ = "B:/nn/nn"
+If MM.Info(EXISTS FILE "B:/nn/nn_picomite.mod") Then u$ = "B:/nn/nn_picomite"
+nn_need u$ + ".mod"
 Restore pics
 Do
   Read m$, pic$
@@ -33,7 +36,7 @@ If nmiss > 0 Then
 EndIf
 
 ' --- before a model
-User Load "B:/nn/nn"
+User Load u$
 ct_noerr "user load of nn.mod"
 Dim Float y0(9)
 On Error Skip

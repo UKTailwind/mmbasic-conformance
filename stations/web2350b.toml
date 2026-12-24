@@ -1,6 +1,7 @@
 # A WebMite RP2350B (19 December 2026): the WEBRP2350 build, the CYW43 radio, no PSRAM, no display, no SD card (only
 # the A: drive, 12 MB, about 9.7 MB free), 306 KB of heap. The console is the board's own USB CDC port, found by its
-# serial number.
+# serial number. On 24 December 2026 it also had PSRAM (GP47), an ILI9341 with touch and an SD card (OPTION PLATFORM Pico
+# Backpack, GP14 to GP22), and was flashed by UPDATE FIRMWARE and its boot drive.
 usb_serial = "34E6C028FA17500D"
 chip_id = "34E6C028FA1"        # MM.INFO(ID): checked once connected, so another board behind it is refused
 port = "COM13"                 # (on 19 December 2026)

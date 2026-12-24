@@ -1,0 +1,19 @@
+# A PicoMiteVGA on a Pico 2 (RP2350A) with VGA Design 2 (24 December 2026): the VGARP2350 build, 640x480 at 252 MHz, a
+# 4 MB flash (a small A: drive), no PSRAM. OPTION SDCARD GP13,GP10,GP11,GP12, OPTION AUDIO GP6,GP7 (PWM channel 3), a
+# clock chip on the system I2C (GP14, GP15). The console is the board's own USB CDC port. There is no debug probe, so a
+# module that hangs stops the run.
+usb_serial = "155C26D57DF438B7"   # its own USB serial number, its chip's unique ID: the port is found by it
+port = "COM19"
+baud = 115200
+family = "picomite"
+build = "VGARP2350"
+device = "PicoMiteVGA"
+dir = "A:/ct"
+upload = "xmodem"
+tidy = true                    # each module's files are removed from the board once it has run: A: is small
+
+# Every bench board is for testing and anything on it may be overwritten (Peter, 11 December 2026).
+capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]
+
+# Nothing is connected to these: each followed its pull-up and its pull-down (24 December 2026).
+pins = ["GP0", "GP1", "GP2", "GP3", "GP4", "GP5"]

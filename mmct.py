@@ -43,6 +43,11 @@ PAGER = "PRESS ANY KEY ..."
 
 
 # ------------------------------------------------------------------------------------------------- the board
+# What the console says by itself as a USB or Bluetooth device comes or goes, with the prompt after it: a touch monitor
+# connects again when a module changes the video mode (the G1, 24 December 2026: taken for XMODEM R's refusal).
+NOTICE = re.compile(rb"[^\n]*(?:[Cc]onnected|dongle not used)[^\n]*\n(?:> ?)?")
+
+
 class Board:
     """A console on a serial port: the pacing and the prompt rules are those of the PicoMite's Bas/elite_tools/pc3.py."""
 
@@ -235,6 +240,16 @@ class Board:
             buf += self.s.read(n - len(buf))
         return buf
 
+    def _read_reply(self, codes, deadline):
+        """The receiver's next control code. What the console says by itself meanwhile is stepped over: a touch monitor
+        that connects again in the middle of a file, after a module that changed the video mode (the G3, 24 December
+        2026: each letter of its line was taken for a refusal of the block)."""
+        while time.time() < deadline:
+            b = self.s.read(1)
+            if b and b[0] in codes:
+                return b
+        return b""
+
     def xmodem_send(self, devpath, data):
         """XMODEM R on the console, the file sent from here in 128-byte blocks padded with Ctrl-Z."""
         SOH, EOT, ACK, NAK, CAN = 1, 4, 6, 0x15, 0x18
@@ -261,6 +276,9 @@ class Board:
                     continue
                 crc = b[0] == ord("C")
                 break
+            if re.search(rb"(^|\n)> ?$", seen) and not NOTICE.sub(b"", seen).strip(b"\r\n> "):
+                seen = b""                             # only a device's line and its prompt: the request is to come
+                continue
             if b"rror" in seen or re.search(rb"(^|\n)> ?$", seen):
                 # an error, or the prompt back with no request: XMODEM R refused (a CMM2 with no SD card says
                 # "SD card not present", with no "Error" in it)
@@ -280,7 +298,7 @@ class Board:
                 pkt += bytes([sum(chunk) & 0xFF])
             for _ in range(10):
                 self.s.write(pkt)
-                r = self._read_exact(1, time.time() + 5)
+                r = self._read_reply((ACK, NAK, CAN), time.time() + 5)
                 if r and r[0] == ACK:
                     break
                 if r and r[0] == CAN:
@@ -291,7 +309,7 @@ class Board:
             blk += 1
         for _ in range(5):
             self.s.write(bytes([EOT]))
-            r = self._read_exact(1, time.time() + 3)
+            r = self._read_reply((ACK, NAK, CAN), time.time() + 3)
             if r and r[0] == ACK:
                 break
         out, ok = self.wait_prompt(30)

@@ -90,6 +90,7 @@ ct_true "filled polygon: the inside is set", Pixel(30, 215) <> 0
 
 ' --- TEXT: something is drawn, inside the character box and nowhere else
 CLS 0
+Font 1                                                  ' (MM.FONTWIDTH is the font in use's, which OPTION DEFAULT FONT can make another)
 Text 100, 100, "A", "LT", 1, 1, W, 0
 n = lit%(100, 100, 100 + MM.FontWidth - 1, 100 + MM.FontHeight - 1)
 ct_true "text draws inside its character box", n > 5 And n < MM.FontWidth * MM.FontHeight

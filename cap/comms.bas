@@ -59,18 +59,30 @@ I2C2 Check &H50
 ct_err "i2c check when the port is closed", ""
 If ct_family$ <> "cmm2" Then SetPin GP6, OFF : SetPin GP7, OFF
 
-' --- SPI (a PicoMite: on GP4 (in), GP3 (out), GP2 (clock))
-If ct_family$ <> "cmm2" Then SetPin GP4, GP3, GP2, SPI
-SPI Open 1000000, 0, 8
-n = SPI(&HAA)
-ct_true "an spi transfer returns a byte", n >= 0 And n <= 255
-On Error Skip
-SPI Open 1000000, 0, 8
-ct_err "spi cannot be opened twice", ""
-SPI Close
-' "An spi transfer when the port is closed" is not asked here: once a file has been written on the SD card since
-' start-up, 8.00.00RC3 does not give "Not open" but waits for ever (cap/spi_after_sd.bas, run on demand).
-If ct_family$ <> "cmm2" Then SetPin GP4, OFF : SetPin GP3, OFF : SetPin GP2, OFF
+' --- SPI (a PicoMite: on GP4 (in), GP3 (out), GP2 (clock)). A board whose panel or SD card has the port as its SYSTEM SPI
+' (a WebMite with an ILI9341 on GP18, GP19 and GP16) refuses it, rightly: the checks are skipped there
+Dim Integer spifree = 1
+If ct_family$ <> "cmm2" Then
+  On Error Skip
+  SetPin GP4, GP3, GP2, SPI
+  If Instr(MM.ErrMsg$, "in use for SYSTEM SPI") Then spifree = 0
+  On Error Clear
+EndIf
+If spifree Then
+  SPI Open 1000000, 0, 8
+  n = SPI(&HAA)
+  ct_true "an spi transfer returns a byte", n >= 0 And n <= 255
+  On Error Skip
+  SPI Open 1000000, 0, 8
+  ct_err "spi cannot be opened twice", ""
+  SPI Close
+  ' "An spi transfer when the port is closed" is not asked here: once a file has been written on the SD card since
+  ' start-up, 8.00.00RC3 does not give "Not open" but waits for ever (cap/spi_after_sd.bas, run on demand).
+  If ct_family$ <> "cmm2" Then SetPin GP4, OFF : SetPin GP3, OFF : SetPin GP2, OFF
+Else
+  ct_skip "an spi transfer returns a byte", "the port is the board's SYSTEM SPI"
+  ct_skip "spi cannot be opened twice", "the port is the board's SYSTEM SPI"
+EndIf
 
 ct_end
 End

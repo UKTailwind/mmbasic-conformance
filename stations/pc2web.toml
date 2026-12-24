@@ -1,0 +1,34 @@
+# A second PC2 (Pico Computer 2, 24 December 2026): RP2350B, PSRAM, HDMI, USB host, the SD card on GP29-GP32, no
+# radio chip. It runs the PicoMiteHDMIUSBWEB build (the suite's HDMIUSBWIFI) with OPTION PLATFORM HDMIUSBI2S: its WiFi
+# is a USB Wi-Fi adapter, its sound the I2S codec's. The console is a CH340, which has no serial number: the port is
+# found by its hub socket, which is pc2.toml's too, so the chip's ID tells the two boards apart.
+usb_location = "1-6.3.1"       # (COM61 on 24 December 2026)
+chip_id = "9806DBB7F6D"        # MM.INFO(ID): checked once connected, so another board behind it is refused
+port = "COM61"
+baud = 115200
+family = "picomite"            # picomite or cmm2: a module's DIALECT is compared with this
+build = "HDMIUSBWIFI"                  # the COMPILE name of the firmware the station runs
+device = "PicoMiteHDMIUSBWEB"  # MM.DEVICE$ must contain this, or the run is refused
+dir = "A:/ct"                  # where the modules are sent and where they keep their files
+upload = "xmodem"
+
+# AUDIO = OPTION AUDIO is set and a short quiet tone may be played. VARSFREE,
+# FLASHFREE = the saved variables, the flash slots and the library may be overwritten (Peter's test boards).
+capabilities = ["AUDIO", "VARSFREE", "FLASHFREE"]
+
+# The pins a module may drive (Peter, 19 December 2026: "Valid pins are gp0-gp7, gp33-gp46"), GP0 and GP1 linked by a
+# jumper, which the modules find themselves.
+pins = ["GP0", "GP1", "GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP33", "GP34", "GP35", "GP36", "GP37", "GP38",
+        "GP39", "GP40", "GP41", "GP42", "GP43", "GP44", "GP45", "GP46"]
+
+# How to restart the board when it no longer answers Ctrl-C: the Raspberry Pi Debug Probe (E66038B7138CA031) on its
+# SWD pins, PlatformIO's OpenOCD 0.12, the whole-chip reset of the PC3's profile (pc34.toml says why).
+reset_cwd = "C:/Users/peter/.platformio/packages/tool-openocd"
+reset = ["C:/Users/peter/.platformio/packages/tool-openocd/bin/openocd.exe", "-s", "openocd/scripts",
+         "-c", "adapter driver cmsis-dap", "-c", "adapter serial E66038B7138CA031", "-c", "transport select swd",
+         "-c", "adapter speed 1000",
+         "-c", "swd newdap rp2350 cpu -expected-id 0",
+         "-c", "dap create rp2350.dap -chain-position rp2350.cpu -adiv6",
+         "-c", "target create rp2350.core0 cortex_m -dap rp2350.dap -ap-num 0x2000",
+         "-c", "init", "-c", "halt", "-c", "mww 0x40018008 0x01fffff3", "-c", "mww 0x400d8000 0x80000000",
+         "-c", "sleep 300", "-c", "shutdown"]

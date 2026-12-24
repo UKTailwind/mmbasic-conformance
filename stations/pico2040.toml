@@ -1,0 +1,19 @@
+# A PicoMite on an RP2040 (24 December 2026): the PICO build with an ILI9341 panel and touch (OPTION PLATFORM Pico
+# Backpack), 252 MHz, no SD card and no OPTION AUDIO. It is the Pico of vga2040.toml, set up again for the panel.
+# A: has about 590 KB free. The console is the board's own USB CDC port, found by its serial number. Flashed by
+# UPDATE FIRMWARE and the boot drive; there is no debug probe, so a module that hangs stops the run.
+usb_serial = "E66118C4E323A123"   # its own USB serial number, its chip's unique ID
+port = "COM15"                    # (on 24 December 2026)
+baud = 115200
+family = "picomite"
+build = "PICO"
+device = "PicoMite"
+dir = "A:/ct"
+upload = "xmodem"
+tidy = true                    # each module's files are removed from the board once it has run: A: is small
+
+# No OPTION AUDIO is set, so no AUDIO.
+capabilities = ["VARSFREE", "FLASHFREE"]
+
+# The panel and its touch have GP14 to GP22; what else is wired is not recorded, so no pin is driven.
+pins = []
