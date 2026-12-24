@@ -215,13 +215,17 @@ class Board:
             return False
         while time.time() - t0 < wait:                 # Wi-Fi: until the address is there (no Wi-Fi: an error, or none)
             try:
-                ip = self.cmd("PRINT MM.INFO(IP ADDRESS)").strip()
+                out = self.cmd("PRINT MM.INFO(IP ADDRESS)")
             except (TimeoutError, serial.SerialException):
                 break
-            if ip != "0.0.0.0":
+            # The network is joined in the background, and its messages ("WiFi on the USB adapter", "... connecting to
+            # WiFi...") may come in the answer: they are not the address. LIST FUNCTIONS then had "Starting TCP server"
+            # among its names (a CMM2 G3 with a USB adapter, 24 December 2026)
+            ips = re.findall(r"\b\d+\.\d+\.\d+\.\d+\b", out)
+            if any(ip != "0.0.0.0" for ip in ips) or not (ips or "wifi" in out.lower()):
                 break
             time.sleep(1.0)
-        self.drain(0.3)
+        self.drain(1.0)                                # (what follows "WiFi connected": the servers' lines)
         return True
 
     def cmd(self, line, timeout=15.0):
