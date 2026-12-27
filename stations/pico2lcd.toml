@@ -1,0 +1,19 @@
+# The Pico 2 (RP2350A) of vga19.toml, set up again (27 December 2026): the PICORP2350 build with OPTION PLATFORM Pico
+# Backpack: an ILI9341 with touch and an SD card (GP14 to GP22), 252 MHz, a 4 MB flash (A: has about 1.4 MB free), no
+# PSRAM, no OPTION AUDIO. The console is the board's own USB CDC port and also the panel, which scrolls 227 ms a line.
+# There is no debug probe, so a module that hangs stops the run.
+usb_serial = "155C26D57DF438B7"   # its own USB serial number, its chip's unique ID: the port is found by it
+port = "COM19"
+baud = 115200
+family = "picomite"
+build = "PICORP2350"
+device = "PicoMite RP2350A"
+dir = "A:/ct"
+upload = "xmodem"
+tidy = true                    # each module's files are removed from the board once it has run: A: is small
+
+# Every bench board is for testing and anything on it may be overwritten (Peter, 11 December 2026).
+capabilities = ["VARSFREE", "FLASHFREE"]
+
+# Nothing is connected to these: each followed its pull-up and its pull-down (27 December 2026).
+pins = ["GP0", "GP1", "GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP8"]

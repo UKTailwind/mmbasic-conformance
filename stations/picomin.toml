@@ -1,0 +1,18 @@
+# A PicoMiteMIN on an RP2040 with a 4 MB flash (27 December 2026): the PICOMIN build at 200 MHz with nothing attached: no
+# panel, no SD card, no OPTION AUDIO. A: has about 2.9 MB free. The console is the board's own USB CDC port, found by its
+# serial number. There is no debug probe, so a module that hangs stops the run.
+usb_serial = "DE619417CB518A2D"   # its own USB serial number, its chip's unique ID: the port is found by it
+port = "COM21"
+baud = 115200
+family = "picomite"
+build = "PICOMIN"
+device = "PicoMite"
+dir = "A:/ct"
+upload = "xmodem"
+tidy = true                    # each module's files are removed from the board once it has run: A: is small
+
+# Every bench board is for testing and anything on it may be overwritten (Peter, 11 December 2026).
+capabilities = ["VARSFREE", "FLASHFREE"]
+
+# Nothing is connected to these: each followed its pull-up and its pull-down (27 December 2026).
+pins = ["GP0", "GP1", "GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP8"]

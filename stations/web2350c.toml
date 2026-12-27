@@ -1,0 +1,20 @@
+# A second WebMite RP2350B (27 December 2026): the WEBRP2350 build with OPTION PLATFORM Pico Backpack: PSRAM (GP47), an
+# ILI9341 with touch and an SD card (GP14 to GP22), the console also on the panel. The console is the board's own USB
+# CDC port, found by its serial number.
+usb_serial = "67D4A701016A77BA"
+chip_id = "67D4A701016"        # MM.INFO(ID): checked once connected, so another board behind it is refused
+port = "COM29"                 # (on 27 December 2026)
+baud = 115200
+family = "picomite"
+build = "WEBRP2350"
+device = "WebMite"
+dir = "A:/ct"
+upload = "xmodem"
+
+# Peter's test boards: anything on them may be overwritten. No OPTION AUDIO is set, so no AUDIO.
+capabilities = ["VARSFREE", "FLASHFREE"]
+
+# The pins a module may drive: none until Peter has said which are free on this board.
+pins = []
+
+# No debug probe: a hung board needs Peter to reset it.
