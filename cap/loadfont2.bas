@@ -6,7 +6,7 @@ i = MM.Info(HEAP)
 ct_true "CHAIN: the loaded font's memory was given back", i > h0
 Load Font d$ + "lf_big"
 ct_eq_i "LOAD FONT replaces the program's own font 8", wh%(), 8008
-Files d$ + "lf_t*.fnt"
+If Not cmm2 Then Files d$ + "lf_t*.fnt"
 Font 8
 ct_eq_i "and still after FILES", wh%(), 8008
 Font 1

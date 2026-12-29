@@ -1,12 +1,13 @@
 ' REQ: FILE
-' DIALECT: picomite
+' DIALECT: any
 ' COVERS: LOAD-FONT FONT MM.FONTWIDTH MM.FONTHEIGHT MM.INFO(-FONT-ADDRESS CHAIN SAVE-CONTEXT LOAD-CONTEXT
 ' AUX: loadfont2.bas
-' LOAD FONT (every build but the RP2040 MIN): font 8 from a file, in the heap. What empties, saves or puts back the heap
+' LOAD FONT (every CMM2 from 8.00.00RC8, and every PicoMite build but the RP2040 MIN): font 8 from a file, in the heap. What empties, saves or puts back the heap
 ' must not leave font 8 pointing into it: FILES, SAVE and LOAD CONTEXT here, CHAIN in loadfont2.bas.
 Option Explicit
 ct_begin "loadfont"
 Dim Integer i, n, h0, x, y, builtin = MM.Info(FONT ADDRESS 8)
+Dim Integer cmm2 = Instr(MM.Device$, "Colour Maximite 2") > 0   ' (no FILES in a program there, and its context is the variables)
 Dim String s$, d$ = ct_dir$ + "/"
 
 ' --- the files: the CMM2 manual's font as it is printed there, and others made up for this
@@ -147,7 +148,7 @@ EndIf
 ' --- what empties the heap and puts it back
 Load Font d$ + "lf_big"
 Font 8
-Files d$ + "lf_t*.fnt"
+If Not cmm2 Then Files d$ + "lf_t*.fnt"
 Font 8                                                  ' (FILES selects the prompt's font, whatever was in use)
 ct_eq_i "FILES leaves font 8 as it was", wh%(), 8008
 ct_eq_i "and its data", wd%(2), &HFF818181
@@ -159,9 +160,20 @@ If MM.Errno Then
 Else
   Load Font d$ + "lf_tiny"
   Load Context
-  ct_eq_i "LOAD CONTEXT: the font that was there at the save", wh%(), 8008
-  ct_eq_i "and its data, last word", wd%(4), &HFFFFFFFF
+  If MM.Info(FONT ADDRESS 8) = builtin Then
+    ct_fail "LOAD CONTEXT leaves a loaded font", "the built-in font 8 is back"
+  ElseIf cmm2 Then
+    ct_eq_i "LOAD CONTEXT: the font loaded since the save stays", wh%(), 4006
+    ct_eq_i "and its data, last word", wd%(72), &HE0EEEE00
+  Else
+    ct_eq_i "LOAD CONTEXT: the font that was there at the save", wh%(), 8008
+    ct_eq_i "and its data, last word", wd%(4), &HFFFFFFFF
+  EndIf
   Load Font d$ + "lf_big"
+  If cmm2 Then                                          ' (its LOAD CONTEXT makes the variables again, in a page more or less)
+    h0 = MM.Info(HEAP)
+    Load Font d$ + "lf_big"
+  EndIf
   i = MM.Info(HEAP)
   ct_eq_i "and the memory is right after another load", i, h0
 EndIf
