@@ -692,8 +692,23 @@ Print "#FIX " + Str$(MM.Info(FILESIZE dst$))
 """
 
 
-def tftp_put(host, name, data):
-    """data sent to the station's own TFTP server as name (a whole path, A:/ct/x.bas), at its exact length."""
+def tftp_put(host, name, data, patience=40):
+    """data sent to the station's own TFTP server as name (a whole path, A:/ct/x.bas), at its exact length. If the
+    server's answer to the request is lost, or late, the request sent again is refused as a second connection, and so is
+    any other until the server gives the first one up: that is the Wi-Fi's doing (a G2's run, 29 December 2026, stopped
+    as HUNG by it), so it is waited out, as peer.py's own client does."""
+    end = time.time() + patience
+    while True:
+        try:
+            return tftp_put_once(host, name, data)
+        except IOError as ex:
+            if "one connection" not in str(ex) or time.time() > end:
+                raise
+            print("  (TFTP: the server was busy for %s: tried again)" % name)
+            time.sleep(2)
+
+
+def tftp_put_once(host, name, data):
     import socket, struct
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(1.5)
@@ -707,6 +722,8 @@ def tftp_put(host, name, data):
                     while True:
                         r, peer = s.recvfrom(1024)
                         op, n = struct.unpack(">HH", r[:4])
+                        if op == 5 and block and b"one connection" in r:
+                            continue                    # (the answer to a request that was sent twice: not this block's)
                         if op == 5:
                             raise IOError("TFTP refused %s: %s" % (name, r[4:].decode("latin-1").strip("\0")))
                         if op == 4 and n == block & 0xFFFF:
