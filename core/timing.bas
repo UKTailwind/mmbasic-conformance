@@ -65,6 +65,18 @@ ct_eq_s "day$ of 29 February 2024", Day$("29-02-2024"), "Thursday"
 ct_eq_s "day$ with yyyy-mm-dd", Day$("2026-12-10"), "Thursday"
 ct_true "epoch(now) is after 2024", Epoch(NOW) > 1704067200
 
+
+' a PAUSE between THEN and ELSE, cut short by interrupts: it went on from memory that had been given back (30 Dec 2026)
+Dim Integer condcalls, waited
+ticks = 0 : waited = Timer
+SetTick 5, ontick
+If condfn() = 1 Then Pause 100 Else condcalls = 50
+waited = Timer - waited
+SetTick 0, ontick
+ct_eq_i "IF ... THEN PAUSE ... ELSE works out its condition once", condcalls, 1
+ct_true "IF ... THEN PAUSE ... ELSE waits its time", waited > 97 And waited < 130
+ct_true "IF ... THEN PAUSE ... ELSE lets the interrupts run", ticks > 10
+
 ct_end
 End
 
@@ -75,3 +87,8 @@ End Sub
 Sub ontick2
   ticks2 = ticks2 + 1
 End Sub
+
+Function condfn() As Integer
+  condcalls = condcalls + 1
+  condfn = 1
+End Function

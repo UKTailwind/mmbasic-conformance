@@ -156,6 +156,51 @@ ct_eq_i "on n goto", n, 110
 n = 0
 On 3 GoSub ga, gb, gc
 ct_eq_i "on n gosub", n, 3
+' --- a FOR left by a GOTO after its variable was erased starts afresh: its NEXT found the ended loop as well (30 Dec 2026)
+Dim Integer again
+n = 0
+restart:
+again = again + 1
+Dim Integer lv
+For lv = 1 To 2
+  For k = 1 To 2
+    If again < 40 Then
+      Erase lv
+      GoTo restart
+    EndIf
+    n = n + 1
+  Next k
+Next lv
+ct_eq_i "a loop started again after its variable was erased", again * 100 + n * 10 + lv, 4043
+
+' --- the same FOR started again with another element for its counter, before its NEXT (30 Dec 2026: the first ran on)
+Dim Integer el(2)
+n = 0 : k = 0
+elagain:
+For el(k) = 1 To 2
+  If k = 0 Then k = 1 : GoTo elagain
+  n = n + 1
+Next el(k)
+ct_eq_i "a loop started again with another counter", n * 100 + el(0) * 10 + el(1), 213
+' --- two FORs that share one NEXT, the first one's variable erased
+Dim Integer sh
+n = 0
+For sh = 1 To 2
+Erase sh : Dim Integer sh
+For sh = 1 To 3
+  n = n + sh
+Next sh
+ct_eq_i "a loop inside one that ended with its variable", n * 10 + sh, 64
+' --- a FOR whose limit is an error that is skipped is no loop: a NEXT ran it, and EXIT FOR left it
+n = 0
+For i = 1 To 3
+  For j = 1 To 2 : n = n + 1 : Next j
+  On Error Skip
+  For k = 1 To Asc(5)
+  If i = 2 Then Exit For
+Next i
+ct_eq_i "exit for after a for that failed", i * 10 + n, 24
+
 GoTo done
 
 addten:

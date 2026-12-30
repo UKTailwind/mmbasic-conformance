@@ -54,5 +54,13 @@ On Error Skip
 Array Slice m(), 1, , short()
 ct_err "a slice into an array of the wrong size", ""
 
+Dim String lim$(3) Length 4 = ("one", "two", "thr", "four"), after$ = "after"
+On Error Skip
+Array Set "0123456789abcdef", lim$()
+ct_err "array set of a string longer than the array's length", "too long"
+ct_eq_s "the array is as it was", lim$(0) + lim$(3) + after$, "onefourafter"
+Array Set "abcd", lim$()
+ct_eq_s "array set of a string of the full length", lim$(0) + lim$(3) + after$, "abcdabcdafter"
+
 ct_end
 End

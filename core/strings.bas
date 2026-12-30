@@ -114,6 +114,23 @@ ct_eq_i "bit command clears", i, 0
 Bit(i, 40) = 1
 ct_eq_i "bit 40", i, 1099511627776
 
+' --- MID$ of a string set to the same string (30 Dec 2026: it read what it had just written)
+s$ = "ABCDEFGH"
+Mid$(s$, 2) = s$
+ct_eq_s "mid$ command with the string itself", s$, "AABCDEFG"
+s$ = "ABCDEFGH"
+Mid$(s$, 2, 3) = s$
+ct_eq_s "mid$ command with the string itself, a length", s$, "AABCDEFGHEFGH"
+s$ = "ABCD"
+Mid$(s$, 3, 0) = s$
+ct_eq_s "mid$ command, the string itself inserted", s$, "ABABCDCD"
+s$ = "ABC"
+Inc s$, s$
+ct_eq_s "inc with the string itself", s$, "ABCABC"
+s$ = "ABC"
+Cat s$, s$
+ct_eq_s "cat with the string itself", s$, "ABCABC"
+
 ' --- characters
 s$ = Chr$(0) + "a" + Chr$(255)
 ct_eq_i "string holds a zero byte", Len(s$), 3

@@ -34,6 +34,17 @@ On Error Skip
 texts s(3).nm
 ct_err "a string member, for an array of strings", ""
 ct_eq_s "the structure is as it was", s(3).nm + Str$(s(3).x) + Str$(s(3).v(2)), "keep79"
+
+' a search with a pattern took two blocks of temporary memory for each element (30 Dec 2026)
+Type TName
+  nm As String Length 6
+End Type
+Dim many(900) As TName
+For n = 0 To 900 : many(n).nm = "x" + Str$(n) : Next n
+ct_eq_i "struct(find) with a pattern, a long array", Struct(Find many().nm, "^x89[0-9]$", 0, n), 890
+ct_eq_i "struct(find) gives the length of the match", n, 4
+ct_eq_i "struct(find) with a pattern, from an element", Struct(Find many().nm, "9$", 890, n), 899
+ct_eq_i "struct(find) with a pattern, not there", Struct(Find many().nm, "nothing", 0, n), -1
 ct_end
 End
 
