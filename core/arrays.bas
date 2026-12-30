@@ -19,6 +19,11 @@ Array Add s$(), "x", t$()
 ct_eq_s "array add appends to strings", t$(0) + t$(2), "axcx"
 Array Set "", t$()
 ct_eq_s "array set of strings", t$(0) + t$(1) + t$(2), ""
+t$(0) = "p" : t$(1) = "q" : t$(2) = "r"
+Array Add t$(), t$(1), t$()
+ct_eq_s "array add of an element of the array it writes to", t$(0) + "," + t$(1) + "," + t$(2), "pq,qq,rq"
+Array Set t$(1), t$()
+ct_eq_s "array set of one of its own elements", t$(0) + "," + t$(1) + "," + t$(2), "qq,qq,qq"
 Array Add a(), 1, a()
 ct_eq_i "array add onto itself", a(3), 8
 

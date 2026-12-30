@@ -124,6 +124,8 @@ ct_eq_i "crc32 (ISO-HDLC)", Math(CRC32 s$, , , &HFFFFFFFF, &HFFFFFFFF, 1, 1), &H
 ct_eq_i "crc16 (XMODEM)", Math(CRC16 s$), &H31C3
 ct_eq_i "crc16 (CCITT-FALSE)", Math(CRC16 s$, , , &HFFFF), &H29B1
 ct_eq_i "crc8", Math(CRC8 s$), &HF4
+Dim String none$
+ct_eq_i "a crc of an empty string is its two masks", Math(CRC8 none$, , , 5, 3) * 100 + Math(CRC32 none$, , , 5, 3), 606
 ia(0) = 1 : ia(1) = 2 : ia(2) = 3 : ia(3) = 4 : ia(4) = 5
 n = Math(CRC32 ia())
 ct_eq_i "crc32 of an array is the same twice", Math(CRC32 ia()), n

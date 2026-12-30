@@ -165,6 +165,34 @@ Load Context
 got = count()
 ct_eq_i "STATIC goes back with the rest", got, 3
 
+' --- where a variable that they would delete is still being used: errors, and nothing has been deleted
+On Error Skip
+Kill "A:/.vars"
+On Error Clear
+got = infun(1)
+ct_eq_s "SAVE CONTEXT CLEAR in a FUNCTION", u$, "Invalid in a function"
+got = 0
+On Error Skip
+Open "A:/.vars" For Input As #1
+If MM.Errno = 0 Then got = 1 : Close #1
+On Error Clear
+ct_eq_i "and nothing was saved", got, 0
+Save Context
+got = infun(2)
+ct_eq_s "LOAD CONTEXT in a FUNCTION", u$, "Invalid in a function"
+m(1) = infun(3)
+ct_eq_i "SAVE CONTEXT alone is allowed in one", m(1), 3
+withpar n, m()
+ct_true "SAVE CONTEXT CLEAR in a SUB that was given a global", Instr(u$, "in use by a subroutine") > 0
+Save Context
+Dim Integer late(3) = (1, 2, 3, 4)
+withpar2 late()
+ct_true "LOAD CONTEXT that would delete a SUB's argument", Instr(u$, "LATE is in use by a subroutine") > 0
+ct_eq_i "and it is still there", late(3), 4
+Erase late
+Kill "A:/.vars"                                         ' (not LOAD CONTEXT: these were reported after the SAVE)
+ct_eq_s "all the others are as they were", all$(), want$()
+
 ' --- KEEP
 Save Context
 a = 1
@@ -245,6 +273,30 @@ Sub insub(z As Integer)
     Load Context
     z = was + 1
   Next v
+End Sub
+
+Function infun(way As Integer) As Integer
+  On Error Skip 3
+  If way = 1 Then Save Context Clear
+  If way = 2 Then Load Context
+  If way = 3 Then Save Context
+  u$ = MM.ErrMsg$
+  On Error Clear
+  infun = way
+End Function
+
+Sub withpar(z As Integer, y() As Integer)
+  On Error Skip
+  Save Context Clear
+  u$ = MM.ErrMsg$
+  On Error Clear
+End Sub
+
+Sub withpar2(y() As Integer)
+  On Error Skip
+  Load Context
+  u$ = MM.ErrMsg$
+  On Error Clear
 End Sub
 
 Function count() As Integer
