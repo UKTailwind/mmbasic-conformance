@@ -1,6 +1,6 @@
 ' REQ: FILE
 ' DIALECT: any
-' COVERS: MKDIR CHDIR RMDIR CWD$ RENAME COPY KILL DIR$( MM.INFO(EXISTS-DIR) MM.INFO(EXISTS-FILE)
+' COVERS: MKDIR CHDIR RMDIR CWD$ RENAME COPY KILL DIR$( MM.INFO(EXISTS-DIR) MM.INFO(EXISTS-FILE) MM.INFO(MODIFIED)
 ' Everything is made in <test folder>/fsops and removed at the end; the current directory is put back.
 Option Explicit
 ct_begin "fsops"
@@ -47,6 +47,14 @@ mk "three.dat", "333"
 mk "sub/inner.txt", "4444"
 ct_eq_i "a file made by relative name", MM.Info(EXISTS FILE d$ + "/one.txt"), 1
 ct_eq_i "a file made in a sub folder", MM.Info(FILESIZE d$ + "/sub/inner.txt"), 4
+ct_eq_s "modified: a date and a time", Mid$(MM.Info(MODIFIED d$ + "/one.txt"), 5, 1) + Mid$(MM.Info(MODIFIED d$ + "/one.txt"), 14, 1), "-:"
+s$ = d$ + "/nowhere.txt"
+ct_eq_s "modified of a file that is not there", MM.Info(MODIFIED s$), ""
+' (the name came back on the CMM2, until 30 Dec 2026)
+ct_eq_s "modified of a file that is not there, the name a join", MM.Info(MODIFIED d$ + "/nowhere.txt"), ""
+ct_eq_i "exists dir of the current folder", MM.Info(EXISTS DIR "."), 1
+' (a string, not a number, on the CMM2 until 30 Dec 2026)
+ct_eq_i "exists dir of the current folder, made by a function", MM.Info(EXISTS DIR Left$(".x", 1)), 1
 
 ' --- DIR$
 n = 0 : list$ = ""

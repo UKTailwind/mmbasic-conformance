@@ -63,6 +63,13 @@ Open f$ For Input As #1
 s$ = Input$(20, #1)
 Close #1
 ct_eq_s "append adds to the end", s$, "12345678"
+' (at the end of the file, a string function or a join inside the count: its string came back on the CMM2, until 30 Dec 2026)
+Open f$ For Input As #1
+s$ = "abc"
+ct_eq_s "input$ with a join in the count", Input$(Len(s$ + "defgh"), #1), "12345678"
+ct_eq_s "input$ at the end of the file", Input$(5, #1), ""
+ct_eq_s "input$ at the end of the file, a join in the count", Input$(Len(s$ + "de"), #1), ""
+Close #1
 Open f$ For Output As #1
 Print #1, "new";
 Close #1

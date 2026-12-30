@@ -18,6 +18,7 @@ Dim Integer i, n
 Dim String s$, db$ = "B:/ct_sql.db"
 If ct_family$ = "cmm2" Then db$ = "A:/ct_sql.db"     ' (a CMM2's SD card is A:)
 Dim m As Member, all(9) As Member
+Dim Integer el(3) = (10, 20, 30, 40)
 
 On Error Skip
 Kill db$
@@ -95,6 +96,42 @@ n = SQL(NEXT)
 ct_eq_i "ROLLBACK undoes the transaction", SQL(1), 500
 SQL Close Query
 
+' --- a value that a FUNCTION works out with SQL of its own, and one that fails (30 Dec 2026: the statement was made
+' ready before its values were, and its tables stayed locked)
+SQL Query "SELECT name FROM member WHERE id = ?", lastid()
+n = SQL(NEXT)
+ct_eq_s "a value from a FUNCTION that runs a query", SQL(1), "Cy"
+SQL Close Query
+On Error Skip
+SQL Query "SELECT * FROM reading WHERE t = ?", "x" + 1
+ct_err "a value that fails", ""
+SQL Exec "DROP TABLE reading"
+ct_noerr "its table is not held by the statement that failed"
+
+' --- an element as a value: its index is worked out once (30 Dec 2026: twice, and the wrong element was stored)
+SQL Exec "CREATE TABLE once(x INTEGER, y TEXT)"
+n = 0
+SQL Exec "INSERT INTO once(x, y) VALUES(?, ?)", el(nxt()), all(nxt()).name
+ct_eq_i "a FUNCTION in a value's index runs once", n, 2
+SQL Query "SELECT x, y FROM once"
+i = SQL(NEXT)
+ct_eq_i "the element", SQL(1), 20
+ct_eq_s "a structure's member", SQL(2), "Bob"
+SQL Close Query
+On Error Skip
+SQL Exec "INSERT INTO once(x) VALUES(?)", all().id
+ct_err "a whole array of members is not a value", ""
+SQL Exec "DROP TABLE once"
+
+' --- several statements in one SQL EXEC: a value is worked out after the statements before its own have run (30 Dec
+' 2026: they were all worked out first, and the key was the one from before the SQL EXEC)
+SQL Exec "CREATE TABLE child(parent INTEGER)"
+SQL Exec "INSERT INTO member(name) VALUES('Di'); INSERT INTO child(parent) VALUES(?); DELETE FROM member WHERE name = 'Di'", SQL(ID)
+SQL Query "SELECT parent FROM child"
+n = SQL(NEXT)
+ct_eq_i "SQL(ID) in the second statement is the first one's key", SQL(1), 5
+SQL Close Query
+
 ' --- errors, and what is on the card after closing
 On Error Skip
 SQL Exec "THIS IS NOT SQL"
@@ -116,3 +153,13 @@ ct_eq_i "the database file is removed", MM.Info(EXISTS FILE db$), 0
 
 ct_end
 End
+
+Function nxt()
+  n = n + 1
+  nxt = n
+End Function
+
+Function lastid()
+  SQL Query "SELECT max(id) FROM member"
+  If SQL(NEXT) Then lastid = SQL(1)
+End Function

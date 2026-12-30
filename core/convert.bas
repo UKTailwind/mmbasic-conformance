@@ -60,6 +60,10 @@ ct_eq_s "format plus", Format$(5, "%+.1f"), "+5.0"
 ct_eq_s "format text around", Format$(0.5, "x%.1fy"), "x0.5y"
 ct_eq_s "format exponent", Format$(1234.5, "%.3e"), "1.234e+03"
 ct_eq_s "format default", Format$(2.5), "2.5"
+' (a string function or a join inside the number: the CMM2 wrote its answer over that string and gave it back, until 30 Dec 2026)
+ct_eq_s "format of a length of a string function", Format$(Len(Str$(12345)), "%g"), "5"
+ct_eq_s "format of the value of a join", Format$(Val("4" + "2"), "%.1f"), "42.0"
+ct_eq_s "format in a join, a string function in it", "<" + Format$(Asc(Chr$(65)), "%g") + ">", "<65>"
 
 ' --- BIN2STR$ STR2BIN
 s$ = Bin2str$(UINT16, 258)
