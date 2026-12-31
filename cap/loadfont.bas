@@ -174,7 +174,9 @@ Else
     h0 = MM.Info(HEAP)
     Load Font d$ + "lf_big"
   EndIf
-  i = MM.Info(HEAP)
+  For n = 1 To 2                                        ' (twice: with OPTION COMPILE ON the first after LOAD CONTEXT runs
+    i = MM.INFO(HEAP)                                   ' from the text, and has a string of its own meanwhile)
+  Next n
   ct_eq_i "and the memory is right after another load", i, h0
 EndIf
 
