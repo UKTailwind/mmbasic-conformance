@@ -33,8 +33,9 @@ ct_eq_i "a wait after one that ended in an error", cnt, 2
 ct_true "it waits its own time", t > 28 And t < 55
 
 ' two threads that wait at once, each for its own time
+cnt = 0                                       ' (before the thread starts: it can have its first turn at once, and counts too)
 Thread Start 2, waiter
-cnt = 0 : t = Timer : Thread Wait Flag fn(11), fn(80) : t = Timer - t
+t = Timer : Thread Wait Flag fn(11), fn(80) : t = Timer - t
 ct_eq_i "two threads wait at once", cnt, 4
 ct_true "the main program waits its own time", t > 78 And t < 105
 ct_true "the thread waits its own time", flagtime(1) > 38 And flagtime(1) < 65
