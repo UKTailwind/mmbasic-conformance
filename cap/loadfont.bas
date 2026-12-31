@@ -171,7 +171,9 @@ Else
   EndIf
   Load Font d$ + "lf_big"
   If cmm2 Then                                          ' (its LOAD CONTEXT makes the variables again, in a page more or less)
-    h0 = MM.Info(HEAP)
+    For n = 1 To 2                                      ' (twice, as below)
+      h0 = MM.Info(HEAP)
+    Next n
     Load Font d$ + "lf_big"
   EndIf
   For n = 1 To 2                                        ' (twice: with OPTION COMPILE ON the first after LOAD CONTEXT runs
