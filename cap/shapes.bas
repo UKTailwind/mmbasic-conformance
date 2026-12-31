@@ -1,8 +1,8 @@
 ' REQ: DISPLAY
-' DIALECT: picomite
+' DIALECT: any
 ' COVERS: CIRCLE BOX RBOX
 ' CIRCLE, BOX and RBOX with a line wider than the shape, one pixel wide or high, with a negative aspect or radius: compared with
-' the filled shape (31 December 2026). For the CMM2 too once it has these corrections (its RC9): then DIALECT any.
+' the filled shape (31 December 2026). The CMM2 has these corrections from 8.00.00RC8.
 Option Explicit
 Option Default Integer
 ct_begin "shapes"

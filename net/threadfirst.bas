@@ -1,9 +1,9 @@
 ' REQ: WIFI CMD:WEB CMD:THREAD
-' DIALECT: picomite
+' DIALECT: any
 ' COVERS: WEB THREAD
 ' TIME: 60
 ' The first thread is started by a FUNCTION in a WEB command's own argument: its WEB command waits for that one
-' (31 December 2026). For the CMM2 too once its Thread.c has the correction: then DIALECT any.
+' (31 December 2026). The CMM2 has the correction from 8.00.00RC8.
 Option Explicit
 ct_begin "threadfirst"
 Dim Integer b(1000), done, over

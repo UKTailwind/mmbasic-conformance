@@ -1,11 +1,11 @@
 ' REQ: LOADER FILE CMD:USER CMD:THREAD
-' DIALECT: picomite
+' DIALECT: any
 ' COVERS: THREAD USER(
 ' No other thread runs in the BASIC that a module's call runs (a FUNCTION in its argument), and an interrupt that comes
 ' due in it for another thread is held back until it is over. It was not looked for again afterwards: a SETTICK of a
 ' thread in a long PAUSE never ran its routine again (31 December 2026). The module is usermod's.
 ' PUT: out/@CTFAMILY@/modtest.mod -> @CTDIR@/modtest.mod
-' (For the CMM2 too, DIALECT: any, once its Thread.c has the correction.)
+' (The CMM2 has the correction from 8.00.00RC8.)
 Option Explicit
 ct_begin "threadhold"
 Dim Integer n, was
