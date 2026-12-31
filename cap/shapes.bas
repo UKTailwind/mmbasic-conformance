@@ -6,7 +6,9 @@
 Option Explicit
 Option Default Integer
 ct_begin "shapes"
-Dim red, k, d
+Dim red, k, d, r = 3000
+' (a CMM2 has the whole circle in memory for this, about r*r/2 bytes: a Generation 1 has no room for 3000)
+If Instr(UCase$(MM.Device$), "MAXIMITE") Then r = 2000
 CLS
 Pixel 0, 0, RGB(RED) : red = Pixel(0, 0)
 ' a line wider than the radius: the disc, with no pixel missing
@@ -33,9 +35,9 @@ CLS : Circle 30, 30, -20, 6, 1, RGB(RED)
 ct_eq_i "a negative radius draws nothing", cnt(), 0
 ' only the lines on the screen are worked out: this took more than four seconds
 Timer = 0
-Circle 30, 3030, 3000, 5, 1, RGB(RED)
+Circle 30, 30 + r, r, 5, 1, RGB(RED)
 k = Timer
-ct_true "a radius of 3000 in under two seconds", k < 2000
+ct_true "a radius of " + Str$(r) + " in under two seconds", k < 2000
 ct_eq_i "is drawn", Pixel(30, 32), red
 CLS : Box 10, 10, 20, 1, 1, RGB(RED)
 ct_eq_i "BOX one pixel high", cnt(), 20
