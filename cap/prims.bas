@@ -64,6 +64,14 @@ n = lit%(235, 75, 285, 125)
 ct_true "filled circle: about pi*r*r pixels (1200 to 1320)", n >= 1200 And n <= 1320
 ct_true "filled circle: the centre is set", Pixel(260, 100) <> 0
 
+If ct_family$ <> "cmm2" Then                            ' (until the CMM2 has the correction too)
+  Dim Integer cx(1) = (200, 260), cy(1) = (215, 215), cr(1) = (20, 1)
+  Circle cx(), cy(), cr(), 1, 1, W
+  ct_true "circles of arrays: the radius given, not one less", Pixel(180, 215) <> 0 And Pixel(220, 215) <> 0 And Pixel(179, 215) = 0
+  ct_true "circles of arrays: a radius of 1", Pixel(259, 215) <> 0 And Pixel(261, 215) <> 0 And Pixel(260, 215) = 0
+  Box 175, 190, 95, 50, 0, 0, 0
+EndIf
+
 ' --- RBOX
 RBox 10, 150, 60, 40, 10, W
 ct_true "rbox: the corner itself is rounded away", Pixel(10, 150) = 0 And Pixel(69, 189) = 0
