@@ -13,7 +13,7 @@ Option Explicit
 Option Base 0
 ct_begin "nn"
 Dim Integer w, h, c, n, h0, h1, nmiss
-Dim Float t
+Dim Float t, tn
 Dim String M$ = "A:/nn/models/", P$ = "A:/nn/pics/", mode$, missing$
 ' the files, a name at a time (a string of them all is past MMBasic's 255 characters)
 nn_need "A:/nn/nn.mod"
@@ -73,9 +73,10 @@ Print "#CT INFO run picture of a 224 x 224 JPEG took"; Int(t); " ms"
 t = Timer : NN RUN PICTURE P$ + "tiger1k.jpg", y2() : t = Timer - t
 nn_answer "a 1024 x 1024 JPEG, decoded at an eighth: tiger", y2(), 292
 Print "#CT INFO run picture of a 1024 x 1024 JPEG took"; Int(t); " ms"
-NN TIME t
-Print "#CT INFO nn time: the network took"; Int(t); " ms"
-ct_true "nn time gives the network's time (between 10 ms and 2 s)", t > 10 And t < 2000
+NN TIME tn
+Print "#CT INFO nn time: the network took"; Int(tn); " ms"
+' (a PC needs less than 10 ms, so it is held against what the whole command took)
+ct_true "nn time gives the network's time (more than nothing, and not more than the whole run picture took)", tn > 0 And tn <= t + 1
 
 ' --- the screen
 Mode 1, 16
@@ -99,7 +100,8 @@ ct_noerr "an area past the screen's edge: no error (that part reads as black, as
 ' --- person detection: smaller, so the module stays as it is
 h = MM.Info(HEAP)
 NN OPEN M$ + "vww96.tmdl"
-ct_true "a smaller model after a larger: the module not loaded again (the heap within 4 KB)", Abs(MM.Info(HEAP) - h) < 4096
+h = MM.Info(HEAP) - h                       ' (on a line of its own: a call's own memory would count too)
+ct_true "a smaller model after a larger: the module not loaded again (the heap within 4 KB)", Abs(h) < 4096
 Dim Float y3(1)
 NN RUN PICTURE P$ + "vww0389.jpg", y3()
 nn_answer "photo 0389 (as JPEG): a person", y3(), 1
