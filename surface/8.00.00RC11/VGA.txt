@@ -1,0 +1,321 @@
+[commands, in table order]
+Call
+Clear
+Continue
+Data
+Dim
+Do
+Else If
+End If
+Exit Do
+ElseIf
+Case Else
+Else
+Select Case
+End Select
+Case
+EndIf
+End Function
+End Sub
+End
+Erase
+Error
+Exit For
+Exit Sub
+Exit Function
+Exit
+For
+Function
+GoSub
+GoTo
+Inc
+If
+Line Input
+Input
+Let
+List
+Load
+Local
+Loop
+Next
+On
+Print
+Read
+Rem
+Restore
+Return
+Run
+Save
+Static
+Sub
+Trace
+While
+Const
+Execute
+MID$(
+/*
+*/
+Open
+Close
+Kill
+Rmdir
+Chdir
+Mkdir
+Copy
+Rename
+Seek
+Flash
+VAR
+Flush
+Drive
+Play
+PIO
+New
+Pixel
+Circle
+Line
+Box
+RBox
+CLS
+Font
+Triangle
+Arc
+Polygon
+FRAMEBUFFER
+Sprite
+Blit
+Edit File
+Edit
+ADC
+Pin(
+SetPin
+Pulse
+Port(
+IR
+Blit Memory
+GUI
+Device
+PWM
+CSub
+End CSub
+SYNC
+I2C
+I2C2
+RTC
+Math
+Memory
+Option
+Pause
+Timer
+Date$
+Time$
+IReturn
+Poke
+SetTick
+WatchDog
+CPU
+Sort
+DefineFont
+End DefineFont
+LongString
+Interrupt
+Library
+OneWire
+TEMPR START
+SPI
+SPI2
+Colour Map
+Cat
+Color
+Files
+Text
+Autosave
+WS2812
+Keypad
+Humid
+LCD
+Wii Classic
+Wii Nunchuck
+Wii
+Servo
+Mouse
+Chain
+_wrap target
+_wrap
+_line
+_program
+_end program
+_side set
+_label
+Jmp
+Wait
+In
+Out
+Push
+Pull
+Mov
+Nop
+IRQ SET
+IRQ WAIT
+IRQ CLEAR
+IRQ NOWAIT
+IRQ PREV
+IRQ NEXT
+IRQ
+Set
+Byte(
+Flag(
+Update Firmware
+TILE
+MODE
+Map(
+Map
+Draw3D
+Configure
+Colour
+Randomize
+Bit(
+Flags
+Help
+Array Slice
+Array Insert
+Array Add
+Array Set
+Fill
+Turtle
+LMid(
+ReDim
+Bezier
+Tilemap
+Type
+End Type
+Struct
+XModem
+I2CLCD
+Bitstream
+OneShot
+Mandelbrot
+FM
+Calc
+ZModem
+Thread
+
+[tokens, in table order]
+Not
+INV
++
+-
+^
+*
+/
+\
+Mod
+<<
+>>
+<>
+>=
+<=
+<
+>
+=
+And
+Or
+Xor
+ACos(
+Abs(
+Asc(
+ASin(
+Atn(
+Atan2(
+Bit(
+Bound(
+Choice(
+Chr$(
+Cint(
+Cos(
+Deg(
+Exp(
+Field$(
+Fix(
+Trim$(
+Inkey$
+Instr(
+Int(
+SChange$(
+DateTime$(
+Len(
+Log(
+Mid$(
+TEMPR(
+SPI(
+base$(
+LInput(
+Pi
+Pos
+Rad(
+Epoch(
+Rnd(
+Rnd
+Sgn(
+Sin(
+Space$(
+Sqr(
+Str$(
+String$(
+Tab(
+Tan(
+KeyDown(
+Val(
+Eval(
+TopBottom(
+Format$(
+Bin2str$(
+Str2bin(
+Call(
+For
+Else
+GoSub
+GoTo
+Step
+Then
+To
+Until
+While
+EofLocLof(
+Cwd$
+As
+Input$(
+Dir$(
+Pio(
+RGB(
+Pixel(
+SPI2(
+DEVICE(
+@(
+Pin(
+Port(
+Distance(
+Pulsin(
+GPS(
+Byte(
+Math(
+Timer
+LInStr(
+LCompare(
+LLen(
+LGetStr$(
+LGetByte(
+Date$
+Day$(
+Peek(
+Time$
+sprite(
+Flag(
+MM.Info(
+~(
+DRAW3D(
+GetScanLine
+Map(
+Struct(
+Tilemap(
+
