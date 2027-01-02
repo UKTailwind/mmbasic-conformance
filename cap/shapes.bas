@@ -36,9 +36,9 @@ ct_eq_i "a negative radius draws nothing", cnt(), 0
 ' only the lines on the screen are worked out: this took more than four seconds
 Timer = 0
 Circle 30, 30 + r, r, 5, 1, RGB(RED)
-k = Timer
+k = Timer : d = Pixel(30, 32)           ' (read now: on a screen of 40 columns the next line printed covers it)
 ct_true "a radius of " + Str$(r) + " in under two seconds", k < 2000
-ct_eq_i "is drawn", Pixel(30, 32), red
+ct_eq_i "is drawn", d, red
 CLS : Box 10, 10, 20, 1, 1, RGB(RED)
 ct_eq_i "BOX one pixel high", cnt(), 20
 CLS : Box 10, 10, 1, 20, 1, RGB(RED), RGB(BLACK)
