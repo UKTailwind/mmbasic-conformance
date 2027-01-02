@@ -2,9 +2,9 @@
 # radio chip. It runs the PicoMiteHDMIUSBWEB build (the suite's HDMIUSBWIFI) with OPTION PLATFORM HDMIUSBI2S: its WiFi
 # is a USB Wi-Fi adapter, its sound the I2S codec's. The console is a CH340, which has no serial number: the port is
 # found by its hub socket, which is pc2.toml's too, so the chip's ID tells the two boards apart.
-usb_location = "1-6.3.1"       # (COM61 on 24 December 2026)
+usb_location = "1-6.3.2"       # (COM9 on 2 January 2027; 1-6.3.1 before)
 chip_id = "9806DBB7F6D"        # MM.INFO(ID): checked once connected, so another board behind it is refused
-port = "COM61"
+port = "COM9"
 baud = 115200
 family = "picomite"            # picomite or cmm2: a module's DIALECT is compared with this
 build = "HDMIUSBWIFI"                  # the COMPILE name of the firmware the station runs
